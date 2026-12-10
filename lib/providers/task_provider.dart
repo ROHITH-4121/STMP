@@ -9,18 +9,22 @@ import '../services/notification_service.dart';
 class TaskProvider extends ChangeNotifier {
   final TaskRepository _repository = TaskRepository();
   String? _currentUserEmail;
+  bool _hasInitializedUser = false;
 
   TaskProvider();
 
   Future<void> updateUser(String? email) async {
-    if (_currentUserEmail == email) return;
+    if (_hasInitializedUser && _currentUserEmail == email) return;
     _currentUserEmail = email;
     await _repository.switchUser(email);
     if (email != null && email.isNotEmpty) {
       await _repository.maybeAddSampleTasks(email);
       // Synchronize with Django backend when user is updated
       await syncTasks();
+    } else {
+      await syncTaskReminders();
     }
+    _hasInitializedUser = true;
     notifyListeners();
   }
 
@@ -36,6 +40,7 @@ class TaskProvider extends ChangeNotifier {
       return;
     }
     await _repository.save(task);
+    await NotificationService().syncTaskReminder(task);
     NotificationService().showInstantNotification(
       'Task Added ✓',
       'Your task "${task.title}" has been created successfully.',
@@ -45,11 +50,14 @@ class TaskProvider extends ChangeNotifier {
 
   Future<void> updateTask(Task task) async {
     await _repository.save(task);
+    await NotificationService().syncTaskReminder(task);
     notifyListeners();
   }
 
   Future<void> deleteTask(Task task) async {
     await _repository.delete(task.id);
+    await NotificationService()
+        .cancelNotification(NotificationService().taskNotificationId(task.id));
     notifyListeners();
   }
 
@@ -71,7 +79,14 @@ class TaskProvider extends ChangeNotifier {
   // ── Sync with Backend ─────────────────────────────────────────────────
   Future<void> syncTasks() async {
     await _repository.syncWithBackend();
+    await syncTaskReminders();
     notifyListeners();
+  }
+
+  Future<void> syncTaskReminders() async {
+    for (final task in tasks) {
+      await NotificationService().syncTaskReminder(task);
+    }
   }
 
   // ── Filtering & Sorting ───────────────────────────────────────────────

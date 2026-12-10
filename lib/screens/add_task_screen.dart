@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import '../models/task_model.dart';
 import '../providers/task_provider.dart';
+import '../providers/planner_provider.dart';
 import '../helpers/ai_helper.dart';
 
 class AddTaskScreen extends StatefulWidget {
@@ -152,12 +155,18 @@ class _AddTaskScreenState extends State<AddTaskScreen>
         );
 
         final provider = Provider.of<TaskProvider>(context, listen: false);
+        final plannerProvider = context.read<PlannerProvider>();
         await Future.delayed(const Duration(milliseconds: 200));
 
         if (widget.task == null) {
           await provider.addTask(task);
         } else {
           await provider.updateTask(task);
+        }
+        if (Hive.box('settings')
+                .get('ai_autoSchedule', defaultValue: true) &&
+            plannerProvider.isOnboarded) {
+          unawaited(plannerProvider.generateSchedule(provider.tasks));
         }
         if (mounted) Navigator.pop(context);
       } finally {
@@ -214,7 +223,10 @@ class _AddTaskScreenState extends State<AddTaskScreen>
                       val!.trim().isEmpty ? 'Please enter a title' : null,
                   onChanged: (val) {
                     _title = val;
-                    _runAI();
+                    if (Hive.box('settings')
+                        .get('ai_autoPrioritize', defaultValue: true)) {
+                      _runAI();
+                    }
                   },
                   onSaved: (val) => _title = val!.trim(),
                 ),

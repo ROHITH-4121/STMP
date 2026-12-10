@@ -69,7 +69,9 @@ class _BackupScreenState extends State<BackupScreen> {
     final success = await _backup.restoreData(path);
     if (mounted) {
       if (success) {
-        Provider.of<TaskProvider>(context, listen: false).refresh();
+        final taskProvider = Provider.of<TaskProvider>(context, listen: false);
+        await taskProvider.syncTaskReminders();
+        taskProvider.refresh();
       }
       setState(() => _isRestoring = false);
       if (success) {

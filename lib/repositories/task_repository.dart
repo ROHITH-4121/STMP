@@ -132,7 +132,9 @@ class TaskRepository {
       final localTasks = exportToJsonList();
       AppLogger.info('Syncing ${localTasks.length} tasks with Django backend...', tag: _tag);
       final remoteTasks = await _apiClient.bulkSyncTasks(localTasks);
-      await importFromJsonList(remoteTasks);
+      // Treat the response as updates. A temporarily empty or partial backend
+      // response must never erase the device's only copy of locally saved tasks.
+      await mergeFromJsonList(remoteTasks);
       AppLogger.info('Successfully synced tasks. Master list has ${remoteTasks.length} tasks.', tag: _tag);
     } catch (e) {
       AppLogger.warning('Failed to sync tasks with backend: $e. Using offline data.', tag: _tag);
@@ -162,6 +164,14 @@ class TaskRepository {
 
   List<Map<String, dynamic>> exportToJsonList() =>
       _box.values.map((t) => t.toJson()).toList();
+
+  Future<void> mergeFromJsonList(List<dynamic> list) async {
+    for (final item in list) {
+      if (item is! Map) continue;
+      final task = Task.fromJson(Map<String, dynamic>.from(item));
+      if (task.id.isNotEmpty) await _box.put(task.id, task);
+    }
+  }
 
   Future<void> importFromJsonList(List<dynamic> list) async {
     await _box.clear();

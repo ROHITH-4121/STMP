@@ -9,7 +9,9 @@ import '../providers/theme_provider.dart';
 import '../providers/task_provider.dart';
 import '../providers/auth_provider.dart';
 import '../services/voice_service.dart';
+import '../services/notification_service.dart';
 import '../services/backup_service.dart';
+import '../providers/planner_provider.dart';
 import 'login_screen.dart';
 import 'theme_settings_screen.dart';
 import 'voice_settings_screen.dart';
@@ -211,8 +213,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 label: 'Enable Notifications',
                 subtitle: 'Push notifications for reminders',
                 value: _notificationsEnabled,
-                onChanged: (val) =>
-                    setState(() => _box.put('notificationsEnabled', val)),
+                onChanged: _setNotificationsEnabled,
               ),
               const Divider(height: 1),
               _buildTile(context,
@@ -320,8 +321,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 label: 'Smart Notifications',
                 subtitle: 'Deliver notifications at optimal times',
                 value: _smartNotifications,
-                onChanged: (val) =>
-                    setState(() => _box.put('ai_smartNotifications', val)),
+                onChanged: (val) async {
+                  await _box.put('ai_smartNotifications', val);
+                  if (!context.mounted) return;
+                  setState(() {});
+                  context.read<PlannerProvider>().refreshNotifications();
+                },
               ),
             ]),
           ),
@@ -371,9 +376,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _buildTile(context,
                   icon: Icons.cached,
                   label: 'Clear Cache',
-                  subtitle: 'Free up temporary storage',
+                  subtitle: 'Clear cached images',
                   iconColor: Colors.orange,
-                  onTap: () => _showSnackbar(context, '✅ Cache cleared.')),
+                  onTap: () {
+                    PaintingBinding.instance.imageCache.clear();
+                    PaintingBinding.instance.imageCache.clearLiveImages();
+                    _showSnackbar(context, '✅ Cached images cleared.');
+                  }),
               const Divider(height: 1),
               _buildTile(context,
                   icon: Icons.restore_outlined,
@@ -458,6 +467,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _setNotificationsEnabled(bool enabled) async {
+    final taskProvider = context.read<TaskProvider>();
+    final plannerProvider = context.read<PlannerProvider>();
+    final granted =
+        await NotificationService().setNotificationsEnabled(enabled);
+    if (!mounted) return;
+
+    if (granted && enabled) {
+      await taskProvider.syncTaskReminders();
+      plannerProvider.refreshNotifications();
+    }
+    if (!mounted) return;
+    setState(() {});
+    if (enabled && !granted) {
+      _showSnackbar(context, 'Notification permission was not granted.');
+    }
   }
 
   // ── Widget builders ───────────────────────────────────────────────────

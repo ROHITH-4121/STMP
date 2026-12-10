@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest.dart' as tz;
+import '../models/task_model.dart';
+import '../repositories/notification_repository.dart';
 import 'voice_service.dart';
 
 class NotificationService {
@@ -14,8 +16,11 @@ class NotificationService {
 
   final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
       FlutterLocalNotificationsPlugin();
+  final NotificationRepository _preferences = NotificationRepository();
 
   bool get _isAndroidSupported => !kIsWeb && Platform.isAndroid;
+
+  bool get notificationsEnabled => _preferences.notificationsEnabled;
 
   Future<void> init() async {
     tz.initializeTimeZones();
@@ -42,19 +47,69 @@ class NotificationService {
     }
   }
 
+  /// Requests the platform permissions when the user enables notifications.
+  /// Returns false when Android permission is denied.
+  Future<bool> setNotificationsEnabled(bool enabled) async {
+    if (!enabled) {
+      await _preferences.setNotificationsEnabled(false);
+      await cancelAll();
+      return true;
+    }
+
+    var granted = true;
+    if (_isAndroidSupported) {
+      final android = flutterLocalNotificationsPlugin
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
+      final notificationsGranted = await android?.requestNotificationsPermission();
+      final alarmsGranted = await android?.requestExactAlarmsPermission();
+      granted = notificationsGranted != false && alarmsGranted != false;
+    }
+
+    await _preferences.setNotificationsEnabled(granted);
+    return granted;
+  }
+
+  int taskNotificationId(String taskId) {
+    // Stable across app launches and kept separate from planner IDs (100-199).
+    var hash = 0;
+    for (final unit in taskId.codeUnits) {
+      hash = (hash * 31 + unit) & 0x3fffffff;
+    }
+    return 1000 + hash;
+  }
+
+  Future<void> syncTaskReminder(Task task) async {
+    final id = taskNotificationId(task.id);
+    await cancelNotification(id);
+    if (!notificationsEnabled ||
+        !task.hasReminder ||
+        task.reminderType == 'none' ||
+        !task.dueDate.isAfter(DateTime.now())) {
+      return;
+    }
+    await scheduleNotification(
+      id,
+      'Task Reminder',
+      "Your task '${task.title}' is due now.",
+      task.dueDate,
+    );
+  }
+
   // ── Instant notification (no TTS — it's for actions like task added) ──
   Future<void> showInstantNotification(String title, String body) async {
-    if (!_isAndroidSupported) return;
+    if (!_isAndroidSupported || !notificationsEnabled) return;
     try {
-      const AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
+      final AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
         'task_channel_id',
         'Task Notifications',
         channelDescription: 'Notifications for tasks',
         importance: Importance.max,
         priority: Priority.high,
-        styleInformation: BigTextStyleInformation(''),
+        enableVibration: _preferences.vibrationEnabled,
+        styleInformation: const BigTextStyleInformation(''),
       );
-      const NotificationDetails details =
+      final NotificationDetails details =
           NotificationDetails(android: androidDetails);
       await flutterLocalNotificationsPlugin.show(0, title, body, details);
     } catch (e) {
@@ -65,7 +120,7 @@ class NotificationService {
   // ── Scheduled notification without voice (legacy) ─────────────────────
   Future<void> scheduleNotification(
       int id, String title, String body, DateTime scheduledDate) async {
-    if (!_isAndroidSupported) return;
+    if (!_isAndroidSupported || !notificationsEnabled) return;
     if (scheduledDate.isBefore(DateTime.now())) return;
     try {
       await flutterLocalNotificationsPlugin.zonedSchedule(
@@ -73,13 +128,14 @@ class NotificationService {
         title,
         body,
         tz.TZDateTime.from(scheduledDate, tz.local),
-        const NotificationDetails(
+        NotificationDetails(
           android: AndroidNotificationDetails(
             'scheduled_task_channel_id',
             'Scheduled Task Notifications',
             channelDescription: 'Scheduled notifications for tasks',
             importance: Importance.high,
             priority: Priority.high,
+            enableVibration: _preferences.vibrationEnabled,
           ),
         ),
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
@@ -104,7 +160,7 @@ class NotificationService {
 
     // If the scheduled time is within the next 30 seconds, also speak inline
     final diff = scheduledDate.difference(DateTime.now());
-    if (diff.isNegative || diff.inSeconds < 30) {
+    if (!diff.isNegative && diff.inSeconds < 30) {
       await VoiceService().speak(body);
     }
   }
@@ -130,6 +186,21 @@ class NotificationService {
       await flutterLocalNotificationsPlugin.cancelAll();
     } catch (e) {
       debugPrint('[NotificationService] cancelAll failed: $e');
+    }
+  }
+
+  Future<void> cancelPlannerNotifications() async {
+    if (!_isAndroidSupported) return;
+    try {
+      final pending =
+          await flutterLocalNotificationsPlugin.pendingNotificationRequests();
+      for (final request in pending) {
+        if (request.id >= 100 && request.id < 1000) {
+          await flutterLocalNotificationsPlugin.cancel(request.id);
+        }
+      }
+    } catch (e) {
+      debugPrint('[NotificationService] cancelPlannerNotifications failed: $e');
     }
   }
 }

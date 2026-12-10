@@ -9,6 +9,8 @@ import '../services/notification_service.dart';
 import '../services/statistics_service.dart';
 import '../ai/ai_service.dart';
 import '../api/api_client.dart';
+import '../core/constants/hive_keys.dart';
+import '../services/storage_service.dart';
 
 // Type aliases for 100% backward compatibility with all screens
 typedef PlannerSettings = PlannerSettingsModel;
@@ -18,6 +20,7 @@ class PlannerProvider extends ChangeNotifier {
   final PlannerRepository _repository = PlannerRepository();
   final StatisticsService _statsService = StatisticsService();
   final AIService _aiService = AIService();
+  final StorageService _storage = StorageService();
 
   PlannerSettingsModel? _settings;
   List<ScheduleEntryModel> _schedule = [];
@@ -287,11 +290,13 @@ class PlannerProvider extends ChangeNotifier {
 
   void _setupSmartReminders() async {
     final s = settings;
-    if (!s.remindWater && !s.remindStretching && !s.remindSleep) return;
 
     try {
-      for (int i = 100; i < 200; i++) {
-        await NotificationService().cancelNotification(i);
+      await NotificationService().cancelPlannerNotifications();
+
+      if (!_storage.readOrDefault<bool>(HiveKeys.aiSmartNotifications, true) ||
+          !NotificationService().notificationsEnabled) {
+        return;
       }
 
       int notificationId = 100;
@@ -355,6 +360,8 @@ class PlannerProvider extends ChangeNotifier {
       debugPrint("Failed to setup notifications: $e");
     }
   }
+
+  void refreshNotifications() => _setupSmartReminders();
 
   // ----------------------------------------------------
   // LIVE AI OPTIMIZATION / RE-SCHEDULING
