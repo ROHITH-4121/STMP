@@ -122,7 +122,9 @@ class _SignupScreenState extends State<SignupScreen> {
                   prefixIcon: Icon(Icons.lock_outline),
                   border: OutlineInputBorder(),
                 ),
-                validator: (value) => value!.length < 6 ? 'Password too short' : null,
+                validator: (value) => value!.length < 8
+                    ? 'Password must be at least 8 characters'
+                    : null,
               ),
               const SizedBox(height: 32),
               ElevatedButton(

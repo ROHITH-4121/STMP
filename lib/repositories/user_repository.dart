@@ -171,6 +171,18 @@ class UserRepository {
     await _apiClient.requestPasswordReset(email.toLowerCase().trim());
   }
 
+  Future<void> confirmPasswordReset({
+    required String token,
+    required String newPassword,
+    required String newPasswordConfirm,
+  }) async {
+    await _apiClient.confirmPasswordReset(
+      token: token,
+      newPassword: newPassword,
+      newPasswordConfirm: newPasswordConfirm,
+    );
+  }
+
   // ── Profile update ────────────────────────────────────────────────────
 
   Future<UserModel> updateProfile(UserModel current, {

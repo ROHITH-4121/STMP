@@ -210,6 +210,18 @@ class ApiClient {
     });
   }
 
+  Future<void> confirmPasswordReset({
+    required String token,
+    required String newPassword,
+    required String newPasswordConfirm,
+  }) async {
+    await _sendRequest('POST', ApiEndpoints.confirmPasswordReset, body: {
+      'token': token.trim(),
+      'new_password': newPassword,
+      'new_password_confirm': newPasswordConfirm,
+    });
+  }
+
   // ── Tasks & Categories ────────────────────────────────────────────────
 
   Future<List<Map<String, dynamic>>> getTasks() async {

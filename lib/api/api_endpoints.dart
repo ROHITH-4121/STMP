@@ -14,6 +14,7 @@ class ApiEndpoints {
   static const String refreshToken = '/auth/token/refresh/';
   static const String changePassword = '/auth/password/change/';
   static const String forgotPassword = '/auth/password/reset/';
+  static const String confirmPasswordReset = '/auth/password/reset/confirm/';
   static const String deleteAccount = '/auth/delete/';
 
   // ── Profile ───────────────────────────────────────────────────────────

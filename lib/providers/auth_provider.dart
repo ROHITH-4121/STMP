@@ -40,23 +40,15 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<bool> login(String email, String password) async {
-    try {
-      _currentUser = await _userRepository.login(email, password);
-      notifyListeners();
-      return true;
-    } catch (_) {
-      return false;
-    }
+    _currentUser = await _userRepository.login(email, password);
+    notifyListeners();
+    return true;
   }
 
   Future<bool> signup(String name, String email, String password) async {
-    try {
-      _currentUser = await _userRepository.signup(name, email, password);
-      notifyListeners();
-      return true;
-    } catch (_) {
-      return false;
-    }
+    _currentUser = await _userRepository.signup(name, email, password);
+    notifyListeners();
+    return true;
   }
 
   Future<void> updateProfile({
@@ -107,5 +99,17 @@ class AuthProvider extends ChangeNotifier {
 
   Future<void> requestPasswordReset(String email) async {
     await _userRepository.requestPasswordReset(email);
+  }
+
+  Future<void> confirmPasswordReset({
+    required String token,
+    required String newPassword,
+    required String newPasswordConfirm,
+  }) async {
+    await _userRepository.confirmPasswordReset(
+      token: token,
+      newPassword: newPassword,
+      newPasswordConfirm: newPasswordConfirm,
+    );
   }
 }

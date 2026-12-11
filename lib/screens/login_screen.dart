@@ -216,8 +216,12 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _showForgotPasswordDialog() async {
     final resetEmailCtrl = TextEditingController(text: _emailController.text.trim());
+    final resetTokenCtrl = TextEditingController();
+    final newPasswordCtrl = TextEditingController();
+    final confirmPasswordCtrl = TextEditingController();
     final resetFormKey = GlobalKey<FormState>();
     bool sending = false;
+    bool resetRequested = false;
     String? dialogError;
 
     await showDialog<void>(
@@ -226,28 +230,63 @@ class _LoginScreenState extends State<LoginScreen> {
         builder: (ctx, setDialogState) => AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           title: const Text('Reset Password'),
-          content: Form(
-            key: resetFormKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (dialogError != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Text(dialogError!,
-                        style: const TextStyle(color: Colors.red, fontSize: 12)),
+          content: SingleChildScrollView(
+            child: Form(
+              key: resetFormKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (dialogError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Text(dialogError!,
+                          style: const TextStyle(color: Colors.red, fontSize: 12)),
+                    ),
+                  TextFormField(
+                    controller: resetEmailCtrl,
+                    keyboardType: TextInputType.emailAddress,
+                    readOnly: resetRequested,
+                    decoration: const InputDecoration(
+                      labelText: 'Account Email',
+                      prefixIcon: Icon(Icons.email_outlined),
+                    ),
+                    validator: (v) => (v == null || !v.contains('@'))
+                        ? 'Enter a valid email'
+                        : null,
                   ),
-                TextFormField(
-                  controller: resetEmailCtrl,
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(
-                    labelText: 'Account Email',
-                    prefixIcon: Icon(Icons.email_outlined),
-                  ),
-                  validator: (v) =>
-                      (v == null || !v.contains('@')) ? 'Enter a valid email' : null,
-                ),
-              ],
+                  if (resetRequested) ...[
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Enter the reset token sent to your email. With the local development email setup, find it in the Django server window.',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    TextFormField(
+                      controller: resetTokenCtrl,
+                      decoration: const InputDecoration(labelText: 'Reset token'),
+                      validator: (v) => (v == null || v.trim().isEmpty)
+                          ? 'Enter the reset token'
+                          : null,
+                    ),
+                    TextFormField(
+                      controller: newPasswordCtrl,
+                      obscureText: true,
+                      decoration: const InputDecoration(labelText: 'New password'),
+                      validator: (v) => (v == null || v.length < 8)
+                          ? 'Use at least 8 characters'
+                          : null,
+                    ),
+                    TextFormField(
+                      controller: confirmPasswordCtrl,
+                      obscureText: true,
+                      decoration:
+                          const InputDecoration(labelText: 'Confirm new password'),
+                      validator: (v) => v != newPasswordCtrl.text
+                          ? 'Passwords do not match'
+                          : null,
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
           actions: [
@@ -267,15 +306,28 @@ class _LoginScreenState extends State<LoginScreen> {
                       try {
                         final auth =
                             Provider.of<AuthProvider>(context, listen: false);
-                        await auth.requestPasswordReset(resetEmailCtrl.text.trim());
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                  'If the account exists, a password reset link has been sent.'),
-                            ),
+                        if (!resetRequested) {
+                          await auth.requestPasswordReset(
+                              resetEmailCtrl.text.trim());
+                          setDialogState(() {
+                            sending = false;
+                            resetRequested = true;
+                          });
+                        } else {
+                          await auth.confirmPasswordReset(
+                            token: resetTokenCtrl.text,
+                            newPassword: newPasswordCtrl.text,
+                            newPasswordConfirm: confirmPasswordCtrl.text,
                           );
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                    'Password reset. Sign in with your new password.'),
+                              ),
+                            );
+                          }
                         }
                       } catch (e) {
                         setDialogState(() {
@@ -290,13 +342,16 @@ class _LoginScreenState extends State<LoginScreen> {
                       height: 16,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Text('Send Link'),
+                  : Text(resetRequested ? 'Reset Password' : 'Send Reset Token'),
             ),
           ],
         ),
       ),
     );
     resetEmailCtrl.dispose();
+    resetTokenCtrl.dispose();
+    newPasswordCtrl.dispose();
+    confirmPasswordCtrl.dispose();
   }
 
   Widget _socialButton(IconData icon, VoidCallback onPressed) {
