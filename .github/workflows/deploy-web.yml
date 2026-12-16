@@ -1,0 +1,87 @@
+name: Deploy Flutter Web
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test and build website
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Verify production API URL
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from urllib.parse import urlparse
+
+          value = os.environ.get("API_BASE_URL", "").strip()
+          parsed = urlparse(value)
+          if parsed.scheme != "https" or not parsed.netloc:
+              raise SystemExit(
+                  "Set the GitHub Actions repository variable API_BASE_URL to the public HTTPS Django API URL ending in /api/v1."
+              )
+          PY
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run tests and generate HTML report
+        run: python3 tools/run_tests_with_html_report.py
+
+      - name: Upload HTML test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-test-report-pages
+          path: test-report.html
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Build Flutter web app
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+        run: |
+          repository_name="${GITHUB_REPOSITORY#*/}"
+          flutter build web --release \
+            --base-href "/${repository_name}/" \
+            --dart-define=API_BASE_URL="$API_BASE_URL"
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy:
+    name: Deploy website
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

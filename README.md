@@ -6,6 +6,7 @@ Smart Task Manager Pro is a Flutter task and productivity app for Android, web, 
 
 - Flutter unit and widget tests run on every push and pull request.
 - Each CI run publishes a downloadable HTML test report in its GitHub Actions artifacts for 30 days.
+- A GitHub Pages deployment can be started from Actions after the production API URL and Pages settings are configured.
 - Pushing a version tag such as `v2.0.0` builds an Android preview APK and creates a GitHub prerelease with a SHA-256 checksum.
 - The current Android Gradle configuration signs release builds with the debug key. The generated APK is for testing and must not be distributed through Google Play.
 
@@ -35,6 +36,15 @@ flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:8000/api/v1
 ```
 
 The API must be running and configured to allow the app's origin. Do not put passwords, mail credentials, signing keys, or private API keys in Dart defines that are compiled into a client app.
+
+## GitHub Pages deployment
+
+1. In the repository settings, open **Pages** and select **GitHub Actions** as the build and deployment source.
+2. In **Settings → Secrets and variables → Actions → Variables**, add `API_BASE_URL` with the public HTTPS Django API URL, including `/api/v1` (for example, `https://api.example.com/api/v1`). Do not use `localhost` or a private LAN address.
+3. Configure the backend to allow the Pages origin (`https://rohith-4121.github.io`) in its CORS settings and to accept the deployed web client's Google OAuth origin if Google sign-in is enabled.
+4. Run **Deploy Flutter Web** from the Actions tab. The deployment appears under the `github-pages` environment and is published at `https://rohith-4121.github.io/STMP/`.
+
+The deployment workflow intentionally stops if `API_BASE_URL` is missing or is not HTTPS. A public web app cannot call the development API at `localhost` or `10.x.x.x`.
 
 ## Test and analyze
 
