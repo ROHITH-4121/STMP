@@ -25,5 +25,14 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Run test suite
-        run: flutter test --reporter expanded
+      - name: Run tests and generate HTML report
+        run: python3 tools/run_tests_with_html_report.py
+
+      - name: Upload HTML test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-test-report
+          path: test-report.html
+          if-no-files-found: error
+          retention-days: 30
