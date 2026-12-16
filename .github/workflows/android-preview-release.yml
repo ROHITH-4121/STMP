@@ -1,0 +1,78 @@
+name: Android Preview Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Test and publish Android preview
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Verify tag matches app version
+        shell: bash
+        run: |
+          version=$(awk '/^version:/ {print $2; exit}' pubspec.yaml)
+          app_version=${version%%+*}
+          tag_version=${GITHUB_REF_NAME#v}
+          if [[ "$tag_version" != "$app_version" ]]; then
+            echo "Tag $GITHUB_REF_NAME must match pubspec.yaml version $app_version (+ build number is ignored)."
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run tests and generate HTML report
+        run: python3 tools/run_tests_with_html_report.py
+
+      - name: Upload HTML test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-test-report-${{ github.ref_name }}
+          path: test-report.html
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Build Android preview APK
+        run: flutter build apk --release
+
+      - name: Prepare release assets
+        shell: bash
+        run: |
+          mkdir -p release-assets
+          cp build/app/outputs/flutter-apk/app-release.apk "release-assets/Smart-Task-Manager-${GITHUB_REF_NAME}-preview.apk"
+          cd release-assets
+          sha256sum *.apk > SHA256SUMS.txt
+
+      - name: Publish GitHub prerelease
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Smart Task Manager ${{ github.ref_name }} Preview
+          prerelease: true
+          generate_release_notes: true
+          body: |
+            ## Android preview build
+
+            This APK is built from the tagged source and passed the Flutter test suite in this workflow.
+
+            **Testing only:** the current Android project signs release builds with its debug key and still uses a development application ID. Do not use this APK for Google Play or production distribution. Configure a unique application ID and protected release signing before publishing a production build.
+
+            Verify the APK with the included `SHA256SUMS.txt` file.
+          files: |
+            release-assets/*.apk
+            release-assets/SHA256SUMS.txt

@@ -1,17 +1,77 @@
-# smart_task_manager_pro
+# Smart Task Manager Pro
 
-A new Flutter project.
+Smart Task Manager Pro is a Flutter task and productivity app for Android, web, Windows, macOS, and Linux. It includes task planning, AI-assisted scheduling, reminders, statistics, and per-account local task storage with optional backend synchronization.
 
-## Getting Started
+## Project status
 
-This project is a starting point for a Flutter application.
+- Flutter unit and widget tests run on every push and pull request.
+- Each CI run publishes a downloadable HTML test report in its GitHub Actions artifacts for 30 days.
+- Pushing a version tag such as `v2.0.0` builds an Android preview APK and creates a GitHub prerelease with a SHA-256 checksum.
+- The current Android Gradle configuration signs release builds with the debug key. The generated APK is for testing and must not be distributed through Google Play.
 
-A few resources to get you started if this is your first Flutter project:
+## Requirements
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+- Flutter stable and the Dart SDK version supported by `pubspec.yaml`.
+- Android Studio and Android SDK for Android builds, or the platform tools for the desktop target you plan to run.
+- A reachable Django API server for account authentication, password recovery, Google sign-in exchange, and cloud synchronization. The backend is maintained separately from this Flutter repository.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Run locally
+
+```sh
+flutter pub get
+flutter run
+```
+
+For an Android phone, pass the API server's reachable LAN address (the phone cannot use the computer's `localhost`):
+
+```sh
+flutter run --dart-define=API_BASE_URL=http://YOUR_COMPUTER_LAN_IP:8000/api/v1
+```
+
+For Flutter web, pass the API URL reachable from the browser:
+
+```sh
+flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:8000/api/v1
+```
+
+The API must be running and configured to allow the app's origin. Do not put passwords, mail credentials, signing keys, or private API keys in Dart defines that are compiled into a client app.
+
+## Test and analyze
+
+```sh
+flutter analyze
+flutter test
+```
+
+GitHub Actions runs the tests and stores `test-report.html` as the `flutter-test-report` artifact. Open the workflow run and download it from the **Artifacts** section.
+
+## Build
+
+```sh
+flutter build apk --release
+flutter build web --release
+```
+
+The Android APK is written under `build/app/outputs/flutter-apk/`. Web output is written to `build/web/`; deploying it requires an HTTPS API endpoint and suitable backend CORS configuration.
+
+## Create a preview release
+
+1. Update `version` in `pubspec.yaml` (for example, `2.0.0+2`) and commit the change.
+2. Push a matching version tag from that commit:
+
+   ```sh
+   git tag v2.0.0
+   git push origin v2.0.0
+   ```
+
+3. GitHub Actions runs the tests, builds the Android APK, calculates its SHA-256 checksum, and publishes a prerelease containing both files.
+
+The published APK currently uses the repository's debug signing key and application ID. Configure a unique Android application ID and secure Play release signing before making a production release.
+
+## Configuration and secrets
+
+The app API URL can be overridden with `API_BASE_URL` at build or run time. Keep backend `.env` files, mail credentials, OAuth secrets, database credentials, Android keystores, and signing passwords out of Git. Store server-only credentials in the backend deployment environment; use GitHub Actions secrets only for CI tasks that require them.
+
+## License
+
+No license has been added yet. Unless a license is added, standard copyright restrictions apply to reuse of this source code.

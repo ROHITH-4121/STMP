@@ -13,3 +13,9 @@
 .flutter-plugins-dependencies
 .kotlin/
 /STM/
+debug.log
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
