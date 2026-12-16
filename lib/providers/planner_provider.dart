@@ -10,6 +10,7 @@ import '../services/statistics_service.dart';
 import '../ai/ai_service.dart';
 import '../api/api_client.dart';
 import '../core/constants/hive_keys.dart';
+import '../core/utils/date_utils.dart';
 import '../services/storage_service.dart';
 
 // Type aliases for 100% backward compatibility with all screens
@@ -27,6 +28,8 @@ class PlannerProvider extends ChangeNotifier {
   List<ScheduleEntryModel> _postponedSchedule = [];
   List<String> _aiInsights = [];
   bool _isGenerating = false;
+  String? _activeUserEmail;
+  int _loadGeneration = 0;
 
   // Focus Mode variables
   ScheduleEntryModel? _activeFocusEntry;
@@ -57,7 +60,10 @@ class PlannerProvider extends ChangeNotifier {
     final now = DateTime.now();
     try {
       return _schedule.firstWhere(
-        (e) => !e.isCompleted && e.startTime.isBefore(now) && e.endTime.isAfter(now),
+        (e) =>
+            !e.isCompleted &&
+            e.startTime.isBefore(now) &&
+            e.endTime.isAfter(now),
       );
     } catch (_) {
       return null;
@@ -80,13 +86,14 @@ class PlannerProvider extends ChangeNotifier {
   int get freeMinutesRemaining {
     final now = DateTime.now();
     final sleepEntry = _schedule.firstWhereOrNull((e) => e.type == 'sleep');
-    final endOfDay = sleepEntry?.startTime ??
-        DateTime(now.year, now.month, now.day, 22, 30);
+    final endOfDay =
+        sleepEntry?.startTime ?? DateTime(now.year, now.month, now.day, 22, 30);
     if (endOfDay.isBefore(now)) return 0;
 
     final totalRemaining = endOfDay.difference(now).inMinutes;
     final scheduledRemaining = _schedule
-        .where((e) => !e.isCompleted && e.startTime.isAfter(now) && e.type != 'sleep')
+        .where((e) =>
+            !e.isCompleted && e.startTime.isAfter(now) && e.type != 'sleep')
         .fold<int>(0, (sum, e) => sum + e.durationMinutes);
 
     return (totalRemaining - scheduledRemaining).clamp(0, 1440);
@@ -122,21 +129,61 @@ class PlannerProvider extends ChangeNotifier {
   }
 
   PlannerProvider() {
+    _activeUserEmail = _storage.currentUserEmail;
     _init();
   }
 
   Future<void> _init() async {
-    _settings = await _repository.loadSettings();
-    _schedule = await _repository.loadSchedule();
+    await _loadForUser(++_loadGeneration);
+  }
+
+  Future<void> updateUser(String? email) async {
+    final trimmed = email?.toLowerCase().trim();
+    final normalized = trimmed == null || trimmed.isEmpty ? null : trimmed;
+    if (_activeUserEmail == normalized) return;
+    _activeUserEmail = normalized;
+    final generation = ++_loadGeneration;
+    _settings = PlannerSettingsModel.defaults;
+    _schedule = [];
+    _postponedSchedule = [];
+    _aiInsights = [];
+    _isGenerating = false;
+    notifyListeners();
+    await NotificationService().cancelPlannerNotifications();
+    if (normalized == null) return;
+    await _loadForUser(generation);
+  }
+
+  Future<void> _loadForUser(int generation) async {
+    if (_activeUserEmail == null) {
+      _settings = PlannerSettingsModel.defaults;
+      _schedule = [];
+      _aiInsights = [];
+      notifyListeners();
+      return;
+    }
+    final email = _activeUserEmail;
+    // Render this account's local planner data immediately, then refresh from
+    // the backend. A slow server must not make a returning user's plan blank.
+    _settings = _repository.loadCachedSettings(forUser: email);
+    _schedule = _repository.loadCachedSchedule(forUser: email);
+    _aiInsights = _statsService.getDynamicInsights(_schedule, settings);
+    notifyListeners();
+
+    final loadedSettings = await _repository.loadSettings(forUser: email);
+    final loadedSchedule = await _repository.loadSchedule(forUser: email);
+    if (generation != _loadGeneration) return;
+    _settings = loadedSettings;
+    _schedule = loadedSchedule;
     _aiInsights = _statsService.getDynamicInsights(_schedule, settings);
     notifyListeners();
     // Non-blocking background sync of insights
-    _syncInsightsFromBackend();
+    _syncInsightsFromBackend(generation);
   }
 
   Future<void> saveOnboarding(PlannerSettingsModel settings) async {
     _settings = settings;
-    await _repository.saveSettings(settings);
+    await _repository.saveSettings(settings, forUser: _activeUserEmail);
     notifyListeners();
   }
 
@@ -148,12 +195,37 @@ class PlannerProvider extends ChangeNotifier {
     _aiInsights = [];
     _focusTimer?.cancel();
     _focusTimer = null;
-    await _repository.resetAll();
+    await _repository.resetAll(forUser: _activeUserEmail);
     notifyListeners();
   }
 
   Future<void> _saveSchedule() async {
-    await _repository.saveSchedule(_schedule);
+    await _repository.saveSchedule(_schedule, forUser: _activeUserEmail);
+  }
+
+  List<ScheduleEntryModel>? _validateBackendSchedule(
+    List<ScheduleEntryModel> entries,
+    DateTime date,
+  ) {
+    final isWeekend =
+        date.weekday == DateTime.saturday || date.weekday == DateTime.sunday;
+    final isWorkingDay = settings.workingDays.contains(date.weekday) ||
+        (isWeekend && settings.workOnWeekends);
+    if (isWorkingDay) {
+      final workStart = AppDateUtils.parseTimeOfDay(settings.leaveTime, date);
+      final workEnd = AppDateUtils.parseTimeOfDay(settings.returnTime, date);
+      final hasTaskDuringWork = entries.any((entry) =>
+          entry.type == 'task' &&
+          entry.startTime.isBefore(workEnd) &&
+          entry.endTime.isAfter(workStart));
+      if (hasTaskDuringWork) return null;
+    }
+
+    final seenTaskIds = <String>{};
+    return entries.where((entry) {
+      if (entry.type != 'task' || entry.taskId == null) return true;
+      return seenTaskIds.add(entry.taskId!);
+    }).toList();
   }
 
   // ----------------------------------------------------
@@ -170,25 +242,36 @@ class PlannerProvider extends ChangeNotifier {
 
       // 2. Save settings to backend
       if (_settings != null) {
-        await _repository.saveSettings(_settings!);
+        await _repository.saveSettings(_settings!, forUser: _activeUserEmail);
       }
 
       // 3. Request backend generator
       final response = await ApiClient().generateSchedule(settings.toJson());
       if (response.containsKey('data')) {
         final List listData = response['data'] is List ? response['data'] : [];
-        _schedule = listData.map((e) => ScheduleEntryModel.fromJson(Map<String, dynamic>.from(e))).toList();
-        _postponedSchedule = [];
+        final backendSchedule = listData
+            .map((e) =>
+                ScheduleEntryModel.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+        final validated =
+            _validateBackendSchedule(backendSchedule, DateTime.now());
+        if (validated != null) {
+          _schedule = validated;
+          _postponedSchedule = [];
 
-        await _saveSchedule();
-        _setupSmartReminders();
-        await _syncInsightsFromBackend();
-        _isGenerating = false;
-        notifyListeners();
-        return;
+          await _saveSchedule();
+          _setupSmartReminders();
+          await _syncInsightsFromBackend();
+          _isGenerating = false;
+          notifyListeners();
+          return;
+        }
+        debugPrint(
+            '[PlannerProvider] Rejected backend schedule: task overlaps configured work hours.');
       }
     } catch (e) {
-      debugPrint("[PlannerProvider] Backend schedule generation failed: $e. Falling back to local AI engine.");
+      debugPrint(
+          "[PlannerProvider] Backend schedule generation failed: $e. Falling back to local AI engine.");
     }
 
     // Offline / Error fallback
@@ -211,23 +294,50 @@ class PlannerProvider extends ChangeNotifier {
   Future<void> regenerateSchedule({String? date}) async {
     _isGenerating = true;
     notifyListeners();
+    final targetDate = DateTime.tryParse(date ?? '') ?? DateTime.now();
+    var regenerated = false;
     try {
       final response = await ApiClient().regenerateSchedule(date: date);
       if (response.containsKey('data')) {
         final List listData = response['data'] is List ? response['data'] : [];
-        _schedule = listData.map((e) => ScheduleEntryModel.fromJson(Map<String, dynamic>.from(e))).toList();
-        await _saveSchedule();
-        _setupSmartReminders();
-        await _syncInsightsFromBackend();
+        final backendSchedule = listData
+            .map((e) =>
+                ScheduleEntryModel.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+        final validated = _validateBackendSchedule(backendSchedule, targetDate);
+        if (validated != null) {
+          _schedule = validated;
+          await _saveSchedule();
+          _setupSmartReminders();
+          await _syncInsightsFromBackend();
+          regenerated = true;
+        }
       }
     } catch (e) {
       debugPrint("[PlannerProvider] Regenerate failed: $e");
+    }
+    if (!regenerated) {
+      final result = _aiService.generateSchedule(
+        settings: settings,
+        allTasks: TaskRepository().getAll(),
+        currentSchedule: scheduleForDate(targetDate),
+        targetDate: targetDate,
+      );
+      final remaining = _schedule
+          .where((entry) => !DateUtils.isSameDay(entry.startTime, targetDate))
+          .toList();
+      _schedule = [...remaining, ...result.schedule]
+        ..sort((a, b) => a.startTime.compareTo(b.startTime));
+      _postponedSchedule = result.postponed;
+      await _saveSchedule();
+      _setupSmartReminders();
     }
     _isGenerating = false;
     notifyListeners();
   }
 
-  Future<void> generateScheduleForDate(DateTime date, List<Task> allTasks) async {
+  Future<void> generateScheduleForDate(
+      DateTime date, List<Task> allTasks) async {
     _isGenerating = true;
     notifyListeners();
 
@@ -241,11 +351,14 @@ class PlannerProvider extends ChangeNotifier {
       if (response.containsKey('data')) {
         final List listData = response['data'] is List ? response['data'] : [];
         dayEntries = listData
-            .map((e) => ScheduleEntryModel.fromJson(Map<String, dynamic>.from(e)))
+            .map((e) =>
+                ScheduleEntryModel.fromJson(Map<String, dynamic>.from(e)))
             .toList();
+        dayEntries = _validateBackendSchedule(dayEntries, date);
       }
     } catch (e) {
-      debugPrint('[PlannerProvider] Backend schedule for $dateStr failed: $e. Falling back to local AI engine.');
+      debugPrint(
+          '[PlannerProvider] Backend schedule for $dateStr failed: $e. Falling back to local AI engine.');
     }
 
     dayEntries ??= _aiService
@@ -258,8 +371,9 @@ class PlannerProvider extends ChangeNotifier {
         .schedule;
 
     // Preserve entries from other dates while replacing entries for [date]
-    final remaining =
-        _schedule.where((e) => !DateUtils.isSameDay(e.startTime, date)).toList();
+    final remaining = _schedule
+        .where((e) => !DateUtils.isSameDay(e.startTime, date))
+        .toList();
     _schedule = [...remaining, ...dayEntries]
       ..sort((a, b) => a.startTime.compareTo(b.startTime));
 
@@ -271,9 +385,10 @@ class PlannerProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _syncInsightsFromBackend() async {
+  Future<void> _syncInsightsFromBackend([int? generation]) async {
     try {
       final data = await ApiClient().getAIInsights();
+      if (generation != null && generation != _loadGeneration) return;
       final rawInsights = data['insights'];
       if (rawInsights is List && rawInsights.isNotEmpty) {
         _aiInsights = List<String>.from(rawInsights);
@@ -283,6 +398,7 @@ class PlannerProvider extends ChangeNotifier {
         notifyListeners();
       }
     } catch (_) {
+      if (generation != null && generation != _loadGeneration) return;
       _aiInsights = _statsService.getDynamicInsights(_schedule, settings);
       notifyListeners();
     }
@@ -306,7 +422,9 @@ class PlannerProvider extends ChangeNotifier {
         if (entry.isCompleted) continue;
         if (entry.startTime.isBefore(now)) continue;
 
-        if (entry.type == 'reminder' && entry.title.contains('Water') && s.remindWater) {
+        if (entry.type == 'reminder' &&
+            entry.title.contains('Water') &&
+            s.remindWater) {
           const msg = 'Time to drink some water. Stay hydrated!';
           await NotificationService().scheduleNotificationWithVoice(
             notificationId++,
@@ -314,7 +432,9 @@ class PlannerProvider extends ChangeNotifier {
             msg,
             entry.startTime,
           );
-        } else if (entry.type == 'reminder' && entry.title.contains('Stretch') && s.remindStretching) {
+        } else if (entry.type == 'reminder' &&
+            entry.title.contains('Stretch') &&
+            s.remindStretching) {
           const msg = 'Take 2 minutes to stretch your back and neck.';
           await NotificationService().scheduleNotificationWithVoice(
             notificationId++,
@@ -322,7 +442,9 @@ class PlannerProvider extends ChangeNotifier {
             msg,
             entry.startTime,
           );
-        } else if (entry.type == 'task' && s.remindExercise && entry.category == 'Fitness') {
+        } else if (entry.type == 'task' &&
+            s.remindExercise &&
+            entry.category == 'Fitness') {
           const msg = "Don't forget your workout. Let's get moving!";
           await NotificationService().scheduleNotificationWithVoice(
             notificationId++,
@@ -366,7 +488,8 @@ class PlannerProvider extends ChangeNotifier {
   // ----------------------------------------------------
   // LIVE AI OPTIMIZATION / RE-SCHEDULING
   // ----------------------------------------------------
-  void optimizeScheduleOnTaskFinishedEarly(String entryId, DateTime finishTime) {
+  void optimizeScheduleOnTaskFinishedEarly(
+      String entryId, DateTime finishTime) {
     final entryIndex = _schedule.indexWhere((e) => e.id == entryId);
     if (entryIndex == -1) return;
 
@@ -399,7 +522,8 @@ class PlannerProvider extends ChangeNotifier {
     if (entryIndex == -1) return;
 
     final oldEntry = _schedule[entryIndex];
-    final updatedEndTime = oldEntry.endTime.add(Duration(minutes: delayMinutes));
+    final updatedEndTime =
+        oldEntry.endTime.add(Duration(minutes: delayMinutes));
     _schedule[entryIndex] = oldEntry.copyWith(endTime: updatedEndTime);
 
     DateTime newStart = updatedEndTime;
@@ -423,7 +547,9 @@ class PlannerProvider extends ChangeNotifier {
 
     List<ScheduleEntryModel> adjustedList = [];
     for (var item in _schedule) {
-      if (item.type != 'sleep' && !item.isCompleted && item.endTime.isAfter(limit)) {
+      if (item.type != 'sleep' &&
+          !item.isCompleted &&
+          item.endTime.isAfter(limit)) {
         _postponedSchedule.add(item);
       } else {
         adjustedList.add(item);
@@ -467,13 +593,15 @@ class PlannerProvider extends ChangeNotifier {
   }
 
   void optimizeScheduleOnNewTaskAdded(ScheduleEntryModel newEntry) {
-    int insertIndex = _schedule.indexWhere((e) => !e.isCompleted && (e.type == 'task' || e.type == 'break'));
+    int insertIndex = _schedule.indexWhere(
+        (e) => !e.isCompleted && (e.type == 'task' || e.type == 'break'));
     if (insertIndex == -1) {
       insertIndex = _schedule.indexWhere((e) => e.type == 'sleep');
     }
 
     if (insertIndex != -1) {
-      final prevEnd = insertIndex > 0 ? _schedule[insertIndex - 1].endTime : DateTime.now();
+      final prevEnd =
+          insertIndex > 0 ? _schedule[insertIndex - 1].endTime : DateTime.now();
 
       final duration = newEntry.endTime.difference(newEntry.startTime);
       final updatedEntry = newEntry.copyWith(
@@ -514,7 +642,9 @@ class PlannerProvider extends ChangeNotifier {
 
     List<ScheduleEntryModel> adjustedList = [];
     for (var item in _schedule) {
-      if (item.type != 'sleep' && !item.isCompleted && item.endTime.isAfter(limit)) {
+      if (item.type != 'sleep' &&
+          !item.isCompleted &&
+          item.endTime.isAfter(limit)) {
         _postponedSchedule.add(item);
       } else {
         adjustedList.add(item);
@@ -537,7 +667,8 @@ class PlannerProvider extends ChangeNotifier {
       _repository.updateScheduleEntry(_schedule[index]);
 
       // Update productivity score on backend
-      final completed = _schedule.where((e) => e.isCompleted && e.type == 'task').length;
+      final completed =
+          _schedule.where((e) => e.isCompleted && e.type == 'task').length;
       final score = completionPercentage;
       ApiClient().updateInsightScore(score, completed).catchError((_) {});
 
@@ -606,8 +737,10 @@ class PlannerProvider extends ChangeNotifier {
     return _statsService.getTodayStats(_schedule);
   }
 
-  void recordTaskCompletion(String category, String title, int durationMinutes) async {
-    await _statsService.recordTaskCompletionPattern(category, title, durationMinutes);
+  void recordTaskCompletion(
+      String category, String title, int durationMinutes) async {
+    await _statsService.recordTaskCompletionPattern(
+        category, title, durationMinutes);
   }
 
   List<String> getHabitInsights() {

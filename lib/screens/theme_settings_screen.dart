@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../providers/theme_provider.dart';
 
 class ThemeSettingsScreen extends StatelessWidget {
@@ -51,10 +50,12 @@ class ThemeSettingsScreen extends StatelessWidget {
           const SizedBox(height: 28),
 
           // ── Dashboard Customization ──────────────────────────────────
-          _sectionHeader(context, 'Dashboard Customization', Icons.dashboard_customize_outlined),
+          _sectionHeader(context, 'Dashboard Customization',
+              Icons.dashboard_customize_outlined),
           const SizedBox(height: 12),
 
-          _buildCard(context,
+          _buildCard(
+            context,
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -98,7 +99,8 @@ class ThemeSettingsScreen extends StatelessWidget {
                     min: 0.5,
                     max: 2.0,
                     divisions: 6,
-                    valueLabel: '${themeProvider.animationSpeed.toStringAsFixed(1)}x',
+                    valueLabel:
+                        '${themeProvider.animationSpeed.toStringAsFixed(1)}x',
                     onChanged: themeProvider.setAnimationSpeed,
                   ),
                 ],
@@ -108,7 +110,8 @@ class ThemeSettingsScreen extends StatelessWidget {
 
           const SizedBox(height: 16),
 
-          _buildCard(context,
+          _buildCard(
+            context,
             child: Column(
               children: [
                 SwitchListTile(
@@ -150,7 +153,7 @@ class ThemeSettingsScreen extends StatelessWidget {
         const SizedBox(width: 8),
         Text(
           title,
-          style: GoogleFonts.inter(
+          style: TextStyle(
             fontWeight: FontWeight.bold,
             fontSize: 14,
             color: primary,
@@ -176,7 +179,8 @@ class ThemeSettingsScreen extends StatelessWidget {
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.symmetric(vertical: 16),
           decoration: BoxDecoration(
-            color: selected ? primary.withValues(alpha: 0.15) : Colors.transparent,
+            color:
+                selected ? primary.withValues(alpha: 0.15) : Colors.transparent,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: selected ? primary : Colors.grey.withValues(alpha: 0.3),
@@ -189,7 +193,7 @@ class ThemeSettingsScreen extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 label,
-                style: GoogleFonts.inter(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: selected ? FontWeight.bold : FontWeight.normal,
                   color: selected ? primary : Colors.grey,
@@ -203,7 +207,8 @@ class ThemeSettingsScreen extends StatelessWidget {
   }
 
   Widget _buildColorThemeGrid(BuildContext context, ThemeProvider provider) {
-    final themes = AppColorTheme.values.where((t) => t != AppColorTheme.gradient).toList();
+    final themes =
+        AppColorTheme.values.where((t) => t != AppColorTheme.gradient).toList();
     return Wrap(
       spacing: 10,
       runSpacing: 10,
@@ -252,7 +257,7 @@ class ThemeSettingsScreen extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(
                   name.split(' ').last,
-                  style: GoogleFonts.inter(
+                  style: TextStyle(
                     fontSize: 10,
                     fontWeight: selected ? FontWeight.bold : FontWeight.normal,
                     color: selected ? color : null,
@@ -280,9 +285,7 @@ class ThemeSettingsScreen extends StatelessWidget {
             colors: [Color(0xFF6C63FF), Color(0xFFE91E63), Color(0xFFFF9800)],
           ),
           borderRadius: BorderRadius.circular(16),
-          border: selected
-              ? Border.all(color: Colors.white, width: 2.5)
-              : null,
+          border: selected ? Border.all(color: Colors.white, width: 2.5) : null,
           boxShadow: selected
               ? [
                   const BoxShadow(
@@ -301,7 +304,7 @@ class ThemeSettingsScreen extends StatelessWidget {
             if (selected) const SizedBox(width: 10),
             Text(
               'Cosmic Gradient',
-              style: GoogleFonts.inter(
+              style: TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.bold,
                 fontSize: 16,
@@ -350,13 +353,10 @@ class ThemeSettingsScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('Task Preview Card',
-                      style: GoogleFonts.inter(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14 * provider.fontSize)),
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                   Text('Due today • High Priority',
-                      style: GoogleFonts.inter(
-                          fontSize: 11 * provider.fontSize,
-                          color: Colors.grey)),
+                      style: TextStyle(fontSize: 11, color: Colors.grey)),
                 ],
               ),
               const Spacer(),
@@ -368,9 +368,9 @@ class ThemeSettingsScreen extends StatelessWidget {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text('High',
-                    style: GoogleFonts.inter(
+                    style: TextStyle(
                       color: Colors.orange,
-                      fontSize: 11 * provider.fontSize,
+                      fontSize: 11,
                       fontWeight: FontWeight.bold,
                     )),
               ),
@@ -397,7 +397,7 @@ class ThemeSettingsScreen extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             '65% complete',
-            style: GoogleFonts.inter(fontSize: 11 * provider.fontSize, color: Colors.grey),
+            style: TextStyle(fontSize: 11, color: Colors.grey),
           ),
         ],
       ),
@@ -423,8 +423,7 @@ class ThemeSettingsScreen extends StatelessWidget {
             Icon(icon, size: 18, color: primary),
             const SizedBox(width: 10),
             Text(label,
-                style: GoogleFonts.inter(
-                    fontWeight: FontWeight.w500, fontSize: 14)),
+                style: TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
             const Spacer(),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -433,7 +432,7 @@ class ThemeSettingsScreen extends StatelessWidget {
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(valueLabel,
-                  style: GoogleFonts.inter(
+                  style: TextStyle(
                     fontWeight: FontWeight.bold,
                     color: primary,
                     fontSize: 12,

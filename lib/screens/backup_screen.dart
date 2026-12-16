@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../services/backup_service.dart';
 import '../providers/task_provider.dart';
 
@@ -88,8 +87,8 @@ class _BackupScreenState extends State<BackupScreen> {
           builder: (ctx) => AlertDialog(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
             title: Text(title,
-                style: GoogleFonts.inter(fontWeight: FontWeight.bold)),
-            content: Text(content, style: GoogleFonts.inter()),
+                style: TextStyle(fontWeight: FontWeight.bold)),
+            content: Text(content, style: TextStyle()),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
@@ -108,7 +107,7 @@ class _BackupScreenState extends State<BackupScreen> {
   void _showSnackBar(String message, Color color) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message, style: GoogleFonts.inter(fontSize: 13)),
+        content: Text(message, style: TextStyle(fontSize: 13)),
         backgroundColor: color,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -153,9 +152,9 @@ class _BackupScreenState extends State<BackupScreen> {
                 SwitchListTile(
                   secondary: Icon(Icons.autorenew, color: primary),
                   title: Text('Auto Backup',
-                      style: GoogleFonts.inter(fontWeight: FontWeight.bold)),
+                      style: TextStyle(fontWeight: FontWeight.bold)),
                   subtitle: Text('Automatically backup every 24 hours',
-                      style: GoogleFonts.inter(fontSize: 12)),
+                      style: TextStyle(fontSize: 12)),
                   value: _autoBackup,
                   onChanged: (val) async {
                     await _backup.setAutoBackup(val);
@@ -173,9 +172,9 @@ class _BackupScreenState extends State<BackupScreen> {
                     child: Icon(Icons.save_alt, color: primary, size: 20),
                   ),
                   title: Text('Manual Backup',
-                      style: GoogleFonts.inter(fontWeight: FontWeight.bold)),
+                      style: TextStyle(fontWeight: FontWeight.bold)),
                   subtitle: Text('Save all app data to a file',
-                      style: GoogleFonts.inter(fontSize: 12)),
+                      style: TextStyle(fontSize: 12)),
                   trailing: _isBackingUp
                       ? const SizedBox(
                           width: 20,
@@ -197,9 +196,9 @@ class _BackupScreenState extends State<BackupScreen> {
                         color: Colors.green, size: 20),
                   ),
                   title: Text('Export Tasks as CSV',
-                      style: GoogleFonts.inter(fontWeight: FontWeight.bold)),
+                      style: TextStyle(fontWeight: FontWeight.bold)),
                   subtitle: Text('Export your task list to a spreadsheet file',
-                      style: GoogleFonts.inter(fontSize: 12)),
+                      style: TextStyle(fontSize: 12)),
                   trailing: const Icon(Icons.arrow_forward_ios, size: 14),
                   onTap: _performExportCsv,
                 ),
@@ -239,11 +238,11 @@ class _BackupScreenState extends State<BackupScreen> {
                               color: Colors.blue, size: 20),
                         ),
                         title: Text(name,
-                            style: GoogleFonts.inter(
+                            style: TextStyle(
                                 fontSize: 12, fontWeight: FontWeight.w500),
                             overflow: TextOverflow.ellipsis),
                         subtitle: Text('$sizeKb KB',
-                            style: GoogleFonts.inter(fontSize: 11)),
+                            style: TextStyle(fontSize: 11)),
                         trailing: TextButton(
                           onPressed: _isRestoring
                               ? null
@@ -255,7 +254,7 @@ class _BackupScreenState extends State<BackupScreen> {
                                   child: CircularProgressIndicator(strokeWidth: 2),
                                 )
                               : Text('Restore',
-                                  style: GoogleFonts.inter(
+                                  style: TextStyle(
                                       fontWeight: FontWeight.bold,
                                       color: primary)),
                         ),
@@ -284,7 +283,7 @@ class _BackupScreenState extends State<BackupScreen> {
                   : const Icon(Icons.cloud_upload_outlined),
               label: Text(
                 _isBackingUp ? 'Backing Up…' : 'Backup Now',
-                style: GoogleFonts.inter(
+                style: TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 16,
                 ),
@@ -318,16 +317,16 @@ class _BackupScreenState extends State<BackupScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('Backup Status',
-                    style: GoogleFonts.inter(
+                    style: TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.bold,
                         fontSize: 16)),
                 const SizedBox(height: 4),
                 Text('Last: ${_backup.lastBackupTime}',
-                    style: GoogleFonts.inter(
+                    style: TextStyle(
                         color: Colors.white70, fontSize: 12)),
                 Text('Size: ${_backup.lastBackupSize}',
-                    style: GoogleFonts.inter(
+                    style: TextStyle(
                         color: Colors.white70, fontSize: 12)),
               ],
             ),
@@ -349,11 +348,11 @@ class _BackupScreenState extends State<BackupScreen> {
           Icon(Icons.history, size: 48, color: Colors.grey.withValues(alpha: 0.4)),
           const SizedBox(height: 12),
           Text('No backups yet',
-              style: GoogleFonts.inter(
+              style: TextStyle(
                   fontWeight: FontWeight.bold, color: Colors.grey)),
           const SizedBox(height: 4),
           Text('Tap "Backup Now" to create your first backup.',
-              style: GoogleFonts.inter(fontSize: 12, color: Colors.grey),
+              style: TextStyle(fontSize: 12, color: Colors.grey),
               textAlign: TextAlign.center),
         ],
       ),
@@ -368,7 +367,7 @@ class _BackupScreenState extends State<BackupScreen> {
         const SizedBox(width: 8),
         Text(
           title,
-          style: GoogleFonts.inter(
+          style: TextStyle(
               fontWeight: FontWeight.bold, fontSize: 14, color: primary),
         ),
       ],

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:smart_task_manager_pro/models/task_model.dart';
@@ -10,6 +9,7 @@ import 'package:smart_task_manager_pro/providers/planner_provider.dart';
 import 'package:smart_task_manager_pro/services/notification_service.dart';
 import 'package:smart_task_manager_pro/services/voice_service.dart';
 import 'package:smart_task_manager_pro/services/backup_service.dart';
+import 'package:smart_task_manager_pro/services/storage_service.dart';
 import 'package:smart_task_manager_pro/screens/splash_screen.dart';
 import 'package:smart_task_manager_pro/screens/onboarding_screen.dart';
 import 'package:smart_task_manager_pro/screens/login_screen.dart';
@@ -41,6 +41,7 @@ void main() async {
   Hive.registerAdapter(TaskAdapter());
   await Hive.openBox<Task>('tasks');
   final settingsBox = await Hive.openBox('settings');
+  await StorageService().migrateLegacySettingsForCurrentUser();
 
   // ── Pre-open the user-specific Hive task box if user is logged in ────
   final userEmail = settingsBox.get('userEmail');
@@ -51,10 +52,7 @@ void main() async {
       await Hive.openBox<Task>(boxName);
     }
   }
-
-  // ── Disable google_fonts HTTP fetching (use system/cached fonts) ────
-  GoogleFonts.config.allowRuntimeFetching = false;
-
+  // Use platform text fonts so startup does not depend on external font downloads.
   // ── Initialize services ──────────────────────────────────────────────
   tz.initializeTimeZones();
   await NotificationService().init();
@@ -67,8 +65,20 @@ void main() async {
     MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => AuthProvider()),
-        ChangeNotifierProvider(create: (_) => ThemeProvider()),
-        ChangeNotifierProvider(create: (_) => PlannerProvider()),
+        ChangeNotifierProxyProvider<AuthProvider, ThemeProvider>(
+          create: (_) => ThemeProvider(),
+          update: (_, auth, theme) {
+            theme!.updateUser(auth.userEmail);
+            return theme;
+          },
+        ),
+        ChangeNotifierProxyProvider<AuthProvider, PlannerProvider>(
+          create: (_) => PlannerProvider(),
+          update: (_, auth, planner) {
+            planner!.updateUser(auth.userEmail);
+            return planner;
+          },
+        ),
         ChangeNotifierProxyProvider<AuthProvider, TaskProvider>(
           create: (_) => TaskProvider(),
           update: (_, auth, taskProvider) {
@@ -107,6 +117,20 @@ class MyApp extends StatelessWidget {
       title: 'Smart Task Manager Pro',
       debugShowCheckedModeBanner: false,
       theme: themeProvider.themeData,
+      builder: (context, child) {
+        final mediaQuery = MediaQuery.of(context);
+        // Scale app text globally, including widgets with explicit styles,
+        // while retaining the operating system's accessibility scaling.
+        final platformScale = mediaQuery.textScaler.scale(14) / 14;
+        return MediaQuery(
+          data: mediaQuery.copyWith(
+            textScaler: TextScaler.linear(
+              platformScale * themeProvider.fontSize,
+            ),
+          ),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       initialRoute: RouteNames.splash,
       routes: {
         RouteNames.splash: (_) => const SplashScreen(),

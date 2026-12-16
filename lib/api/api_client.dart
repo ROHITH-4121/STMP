@@ -37,7 +37,7 @@ class ApiClient {
     final bodyStr = body != null ? jsonEncode(body) : null;
 
     AppLogger.info('[$method] $urlStr', tag: _tag);
-    if (bodyStr != null) {
+    if (bodyStr != null && !path.startsWith('/auth/')) {
       AppLogger.debug('Request Body: $bodyStr', tag: _tag);
     }
 
@@ -148,6 +148,20 @@ class ApiClient {
       'token': access,
       'user': data['data']?['user'] ?? {},
     };
+  }
+
+  Future<Map<String, dynamic>> loginWithGoogle(String idToken) async {
+    final response = await _sendRequest('POST', ApiEndpoints.googleLogin,
+        body: {'id_token': idToken});
+    final Map<String, dynamic> data = ResponseParser.parseJsonObject(response);
+    final String? access = data['data']?['tokens']?['access'];
+    final String? refresh = data['data']?['tokens']?['refresh'];
+    if (access == null || refresh == null) {
+      throw ApiException('Google sign-in did not return a valid session.',
+          code: 'INVALID_AUTH_RESPONSE');
+    }
+    await _authInterceptor.setTokens(access, refresh);
+    return {'token': access, 'user': data['data']?['user'] ?? {}};
   }
 
   Future<Map<String, dynamic>> register({

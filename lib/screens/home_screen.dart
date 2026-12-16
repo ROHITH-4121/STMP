@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../providers/task_provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/theme_provider.dart';
+import '../providers/planner_provider.dart';
 import '../helpers/ai_helper.dart';
 import '../widgets/task_card.dart';
 import 'add_task_screen.dart';
+import 'planner_onboarding_screen.dart';
+import 'planner_dashboard_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -16,7 +18,11 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final authProvider = Provider.of<AuthProvider>(context);
     final themeProvider = Provider.of<ThemeProvider>(context);
+    final plannerProvider = Provider.of<PlannerProvider>(context);
     final primary = Theme.of(context).colorScheme.primary;
+    final width = MediaQuery.sizeOf(context).width;
+    final gridColumns =
+        width < 600 ? 2 : (width / 300).floor().clamp(2, 5).toInt();
 
     return Scaffold(
       body: CustomScrollView(
@@ -27,7 +33,7 @@ class HomeScreen extends StatelessWidget {
             pinned: true,
             flexibleSpace: FlexibleSpaceBar(
               title: Text('Smart Task Manager',
-                  style: GoogleFonts.inter(
+                  style: TextStyle(
                       fontWeight: FontWeight.bold, color: Colors.white)),
               titlePadding: const EdgeInsets.only(left: 20.0, bottom: 16.0),
               background: Container(
@@ -49,7 +55,7 @@ class HomeScreen extends StatelessWidget {
                     children: [
                       Text(
                         'Hello, ${authProvider.userName ?? 'User'}! 👋',
-                        style: GoogleFonts.inter(
+                        style: TextStyle(
                           fontSize: 22,
                           fontWeight: FontWeight.bold,
                           color: Colors.white,
@@ -58,7 +64,7 @@ class HomeScreen extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         DateFormat('EEEE, MMMM d').format(DateTime.now()),
-                        style: GoogleFonts.inter(color: Colors.white70, fontSize: 13),
+                        style: TextStyle(color: Colors.white70, fontSize: 13),
                       ),
                       const SizedBox(height: 36.0),
                     ],
@@ -75,26 +81,33 @@ class HomeScreen extends StatelessWidget {
                 children: [
                   _buildAIRecommendation(context),
                   const SizedBox(height: 24),
+                  _buildTodayPlanSection(
+                    context,
+                    plannerProvider,
+                    Provider.of<TaskProvider>(context),
+                  ),
+                  const SizedBox(height: 24),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
                         "Today's Tasks",
-                        style: GoogleFonts.inter(
+                        style: TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                       Consumer<TaskProvider>(
                         builder: (context, provider, _) => Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
                             color: primary.withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Text(
                             '${provider.pendingTasks.length} Pending',
-                            style: GoogleFonts.inter(
+                            style: TextStyle(
                               color: primary,
                               fontWeight: FontWeight.bold,
                               fontSize: 12,
@@ -113,6 +126,12 @@ class HomeScreen extends StatelessWidget {
           // Tasks List / Grid / Empty state
           Consumer<TaskProvider>(
             builder: (context, provider, child) {
+              if (provider.isLoadingUserData) {
+                return const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
               final pending = provider.pendingTasks;
               if (pending.isEmpty) {
                 return SliverFillRemaining(
@@ -129,12 +148,13 @@ class HomeScreen extends StatelessWidget {
                               color: primary.withValues(alpha: 0.1),
                               shape: BoxShape.circle,
                             ),
-                            child: Icon(Icons.task_alt, size: 64, color: primary),
+                            child:
+                                Icon(Icons.task_alt, size: 64, color: primary),
                           ),
                           const SizedBox(height: 20),
                           Text(
                             "You're all caught up! 🎉",
-                            style: GoogleFonts.inter(
+                            style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
                             ),
@@ -143,7 +163,7 @@ class HomeScreen extends StatelessWidget {
                           Text(
                             "No pending tasks right now. Enjoy your day or add a new task to stay productive.",
                             textAlign: TextAlign.center,
-                            style: GoogleFonts.inter(color: Colors.grey, fontSize: 13),
+                            style: TextStyle(color: Colors.grey, fontSize: 13),
                           ),
                           const SizedBox(height: 24),
                           ElevatedButton.icon(
@@ -166,14 +186,15 @@ class HomeScreen extends StatelessWidget {
                 return SliverPadding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   sliver: SliverGrid(
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      mainAxisExtent: 180,
-                      crossAxisSpacing: 10,
-                      mainAxisSpacing: 10,
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: gridColumns,
+                      mainAxisExtent: width < 600 ? 220 : 230,
+                      crossAxisSpacing: 12,
+                      mainAxisSpacing: 12,
                     ),
                     delegate: SliverChildBuilderDelegate(
-                      (context, index) => TaskCard(task: pending[index]),
+                      (context, index) =>
+                          TaskCard(task: pending[index], gridLayout: true),
                       childCount: pending.length,
                     ),
                   ),
@@ -201,6 +222,129 @@ class HomeScreen extends StatelessWidget {
         icon: const Icon(Icons.add),
         backgroundColor: primary,
         foregroundColor: Colors.white,
+      ),
+    );
+  }
+
+  Widget _buildTodayPlanSection(
+    BuildContext context,
+    PlannerProvider planner,
+    TaskProvider taskProvider,
+  ) {
+    final primary = Theme.of(context).colorScheme.primary;
+    if (!planner.isOnboarded) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: primary.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: primary.withValues(alpha: 0.2)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Set up your personal planner',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: primary,
+                fontSize: 16,
+              ),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Tell the planner about your routine, work hours, and goals. It will build a daily plan around your tasks.',
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const PlannerOnboardingScreen(),
+                ),
+              ),
+              icon: const Icon(Icons.auto_awesome),
+              label: const Text('Set up planner'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final entries = planner
+        .scheduleForDate(DateTime.now())
+        .where((entry) => entry.type == 'task')
+        .toList()
+      ..sort((a, b) => a.startTime.compareTo(b.startTime));
+
+    if (entries.isEmpty) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: primary.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Row(
+          children: [
+            const Expanded(
+                child: Text('Your plan for today is not generated yet.')),
+            TextButton(
+              onPressed: planner.isGenerating
+                  ? null
+                  : () => planner.generateSchedule(taskProvider.tasks),
+              child: Text(planner.isGenerating ? 'Planning…' : 'Plan my day'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final completedCount = entries.where((entry) => entry.isCompleted).length;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: primary.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: primary.withValues(alpha: 0.16)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  "Today's AI Plan",
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: primary,
+                  ),
+                ),
+              ),
+              Text('$completedCount/${entries.length} done'),
+              TextButton(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const PlannerDashboardScreen(),
+                  ),
+                ),
+                child: const Text('Open'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${entries.length - completedCount} tasks planned for today. Open the planner to see their schedule.',
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -234,7 +378,7 @@ class HomeScreen extends StatelessWidget {
                   const SizedBox(width: 8),
                   Text(
                     'AI Smart Insights',
-                    style: GoogleFonts.inter(
+                    style: TextStyle(
                       fontWeight: FontWeight.bold,
                       color: primary,
                       fontSize: 15,
@@ -245,7 +389,7 @@ class HomeScreen extends StatelessWidget {
               const SizedBox(height: 10),
               Text(
                 suggestion,
-                style: GoogleFonts.inter(fontSize: 14, height: 1.4),
+                style: TextStyle(fontSize: 14, height: 1.4),
               ),
             ],
           ),

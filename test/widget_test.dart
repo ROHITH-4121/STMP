@@ -11,6 +11,7 @@ import 'package:smart_task_manager_pro/api/api_exception.dart';
 import 'package:smart_task_manager_pro/core/constants/app_constants.dart';
 import 'package:smart_task_manager_pro/core/constants/hive_keys.dart';
 import 'package:smart_task_manager_pro/services/statistics_service.dart';
+import 'package:smart_task_manager_pro/repositories/task_repository.dart';
 
 void main() {
   group('Smart Task Manager Pro Smoke Tests', () {
@@ -59,7 +60,8 @@ void main() {
       expect(settings.goals, isEmpty);
     });
 
-    test('TaskPrioritizer.suggestPriority only returns supported priorities', () {
+    test('TaskPrioritizer.suggestPriority only returns supported priorities',
+        () {
       const prioritizer = TaskPrioritizer();
       final urgent = prioritizer.suggestPriority('Urgent exam deadline', '');
       final normal = prioritizer.suggestPriority('Read notes', '');
@@ -87,6 +89,39 @@ void main() {
       expect(result.schedule.first.startTime.day, 15);
     });
 
+    test('ScheduleGenerator keeps tasks outside configured work hours', () {
+      const generator = ScheduleGenerator();
+      final target = DateTime(2026, 12, 15); // Tuesday
+      final settings = PlannerSettingsModel(
+        wakeUpTime: '06:00',
+        leaveTime: '08:00',
+        returnTime: '15:30',
+        workMode: 'Home',
+        commuteMinutes: 0,
+        workingDays: [DateTime.tuesday],
+      );
+      final task = Task(
+        id: 'work-window-task',
+        title: 'Review report',
+        createdAt: target,
+        dueDate: DateTime(2026, 12, 15, 20),
+      );
+
+      final result = generator.generateSchedule(
+        settings: settings,
+        allTasks: [task, task],
+        currentSchedule: [],
+        targetDate: target,
+      );
+
+      final scheduled =
+          result.schedule.where((entry) => entry.taskId == task.id).toList();
+      expect(scheduled, hasLength(1));
+      expect(
+          scheduled.single.startTime.isBefore(DateTime(2026, 12, 15, 15, 30)),
+          isFalse);
+    });
+
     test('ApiException.fromStatusCode extracts nested error message', () {
       final ex = ApiException.fromStatusCode(
         400,
@@ -110,7 +145,9 @@ void main() {
     setUpAll(() async {
       tempDir = await Directory.systemTemp.createTemp('stm_test_hive_');
       Hive.init(tempDir.path);
+      Hive.registerAdapter(TaskAdapter());
       await Hive.openBox(HiveKeys.settingsBox);
+      await Hive.openBox<Task>(HiveKeys.tasksBox);
     });
 
     tearDownAll(() async {
@@ -135,6 +172,43 @@ void main() {
       final weekly = stats.getWeeklyChartData();
       expect(weekly['completed']!.last, 1.0);
       expect(weekly['water']!.last, 0.25);
+    });
+
+    test('task data migrates once and remains isolated by account email',
+        () async {
+      final legacy = Hive.box<Task>(HiveKeys.tasksBox);
+      await legacy.clear();
+      await Hive.box(HiveKeys.settingsBox)
+          .put(HiveKeys.legacyTasksMigrated, false);
+      await legacy.put(
+        'legacy-task',
+        Task(
+          id: 'legacy-task',
+          title: 'My saved task',
+          createdAt: DateTime(2026, 12, 1),
+          dueDate: DateTime(2026, 12, 20),
+        ),
+      );
+
+      final repository = TaskRepository();
+      await repository.switchUser('Alice@example.com');
+      expect(repository.getAll().map((task) => task.id), ['legacy-task']);
+
+      await repository.switchUser('bob@example.com');
+      expect(repository.getAll(), isEmpty);
+      await repository.mergeFromJsonList([
+        Task(
+          id: 'bob-task',
+          title: 'Bob task',
+          createdAt: DateTime(2026, 12, 2),
+          dueDate: DateTime(2026, 12, 21),
+        ).toJson(),
+      ]);
+
+      await repository.switchUser('alice@example.com');
+      expect(repository.getAll().map((task) => task.id), ['legacy-task']);
+      await repository.switchUser('bob@example.com');
+      expect(repository.getAll().map((task) => task.id), ['bob-task']);
     });
   });
 }

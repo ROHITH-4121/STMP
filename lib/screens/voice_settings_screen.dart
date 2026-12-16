@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../services/voice_service.dart';
 
 class VoiceSettingsScreen extends StatefulWidget {
@@ -80,10 +79,10 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
                 child: Icon(Icons.record_voice_over, color: primary),
               ),
               title: Text('Voice Notifications',
-                  style: GoogleFonts.inter(fontWeight: FontWeight.bold)),
+                  style: TextStyle(fontWeight: FontWeight.bold)),
               subtitle: Text(
                 'Speak reminders aloud using Text-to-Speech',
-                style: GoogleFonts.inter(fontSize: 12),
+                style: TextStyle(fontSize: 12),
               ),
               value: _enabled,
               onChanged: (val) async {
@@ -116,7 +115,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
                         ),
                         const SizedBox(width: 12),
                         Text('Voice Gender',
-                            style: GoogleFonts.inter(
+                            style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 15,
                             )),
@@ -206,7 +205,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Sample Reminders',
-                        style: GoogleFonts.inter(
+                        style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 14,
                           color: theme.colorScheme.primary,
@@ -229,7 +228,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
                 icon: const Icon(Icons.play_arrow_rounded),
                 label: Text(
                   _isTesting ? 'Speaking…' : 'Test Voice Now',
-                  style: GoogleFonts.inter(
+                  style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 16,
                   ),
@@ -259,7 +258,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
       leading: Icon(Icons.mic_outlined, color: primary, size: 18),
       title: Text(
         '"$phrase"',
-        style: GoogleFonts.inter(fontSize: 13, fontStyle: FontStyle.italic),
+        style: TextStyle(fontSize: 13, fontStyle: FontStyle.italic),
       ),
       onTap: () => VoiceService().speak(phrase),
     );
@@ -293,7 +292,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
               const SizedBox(height: 4),
               Text(
                 label,
-                style: GoogleFonts.inter(
+                style: TextStyle(
                   fontSize: 11,
                   fontWeight:
                       selected ? FontWeight.bold : FontWeight.normal,
@@ -326,7 +325,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
             Icon(icon, size: 18, color: primary),
             const SizedBox(width: 10),
             Text(label,
-                style: GoogleFonts.inter(
+                style: TextStyle(
                     fontWeight: FontWeight.w500, fontSize: 14)),
             const Spacer(),
             Container(
@@ -337,7 +336,7 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(valueLabel,
-                  style: GoogleFonts.inter(
+                  style: TextStyle(
                     fontWeight: FontWeight.bold,
                     color: primary,
                     fontSize: 13,

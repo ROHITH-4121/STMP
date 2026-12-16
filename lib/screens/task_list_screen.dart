@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../providers/task_provider.dart';
 import '../providers/theme_provider.dart';
 import '../widgets/task_card.dart';
@@ -29,13 +28,17 @@ class _TaskListScreenState extends State<TaskListScreen> {
   Widget build(BuildContext context) {
     final themeProvider = Provider.of<ThemeProvider>(context);
     final primary = Theme.of(context).colorScheme.primary;
+    final width = MediaQuery.sizeOf(context).width;
+    final gridColumns =
+        width < 600 ? 2 : (width / 300).floor().clamp(2, 5).toInt();
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('My Tasks', style: GoogleFonts.inter(fontWeight: FontWeight.bold)),
+        title: Text('My Tasks', style: TextStyle(fontWeight: FontWeight.bold)),
         actions: [
           IconButton(
-            icon: Icon(themeProvider.gridView ? Icons.view_list : Icons.grid_view),
+            icon: Icon(
+                themeProvider.gridView ? Icons.view_list : Icons.grid_view),
             tooltip: themeProvider.gridView ? 'List View' : 'Grid View',
             onPressed: () => themeProvider.setGridView(!themeProvider.gridView),
           ),
@@ -65,7 +68,7 @@ class _TaskListScreenState extends State<TaskListScreen> {
                     filled: true,
                     contentPadding: const EdgeInsets.symmetric(vertical: 10),
                   ),
-                  style: GoogleFonts.inter(fontSize: 14),
+                  style: TextStyle(fontSize: 14),
                 ),
               ),
               const SizedBox(height: 8),
@@ -108,7 +111,11 @@ class _TaskListScreenState extends State<TaskListScreen> {
       ),
       body: Consumer<TaskProvider>(
         builder: (context, provider, child) {
-          var tasks = provider.getFilteredTasks(query: _searchQuery, filter: _priorityFilter);
+          if (provider.isLoadingUserData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          var tasks = provider.getFilteredTasks(
+              query: _searchQuery, filter: _priorityFilter);
 
           if (_statusFilter == 'Pending') {
             tasks = tasks.where((t) => !t.isCompleted).toList();
@@ -123,13 +130,17 @@ class _TaskListScreenState extends State<TaskListScreen> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.search_off, size: 64, color: Colors.grey.withValues(alpha: 0.4)),
+                    Icon(Icons.search_off,
+                        size: 64, color: Colors.grey.withValues(alpha: 0.4)),
                     const SizedBox(height: 16),
                     Text('No matching tasks found',
-                        style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.grey)),
+                        style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.grey)),
                     const SizedBox(height: 4),
                     Text('Try adjusting your search query or filters.',
-                        style: GoogleFonts.inter(fontSize: 12, color: Colors.grey),
+                        style: TextStyle(fontSize: 12, color: Colors.grey),
                         textAlign: TextAlign.center),
                   ],
                 ),
@@ -140,14 +151,15 @@ class _TaskListScreenState extends State<TaskListScreen> {
           if (themeProvider.gridView) {
             return GridView.builder(
               padding: const EdgeInsets.all(12),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                mainAxisExtent: 190,
-                crossAxisSpacing: 8,
-                mainAxisSpacing: 8,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: gridColumns,
+                mainAxisExtent: width < 600 ? 220 : 230,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
               ),
               itemCount: tasks.length,
-              itemBuilder: (context, index) => TaskCard(task: tasks[index]),
+              itemBuilder: (context, index) =>
+                  TaskCard(task: tasks[index], gridLayout: true),
             );
           }
 
@@ -174,7 +186,10 @@ class _TaskListScreenState extends State<TaskListScreen> {
     final selected = _statusFilter == label;
     final primary = Theme.of(context).colorScheme.primary;
     return ChoiceChip(
-      label: Text(label, style: GoogleFonts.inter(fontSize: 12, fontWeight: selected ? FontWeight.bold : FontWeight.normal)),
+      label: Text(label,
+          style: TextStyle(
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.bold : FontWeight.normal)),
       selected: selected,
       selectedColor: primary.withValues(alpha: 0.2),
       onSelected: (_) => setState(() => _statusFilter = label),
@@ -186,7 +201,9 @@ class _TaskListScreenState extends State<TaskListScreen> {
     final primary = Theme.of(context).colorScheme.primary;
     return ChoiceChip(
       label: Text(label == 'All' ? 'All Priorities' : label,
-          style: GoogleFonts.inter(fontSize: 12, fontWeight: selected ? FontWeight.bold : FontWeight.normal)),
+          style: TextStyle(
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.bold : FontWeight.normal)),
       selected: selected,
       selectedColor: primary.withValues(alpha: 0.2),
       onSelected: (_) => setState(() => _priorityFilter = label),

@@ -45,6 +45,12 @@ class AuthProvider extends ChangeNotifier {
     return true;
   }
 
+  Future<bool> loginWithGoogle(String idToken) async {
+    _currentUser = await _userRepository.loginWithGoogle(idToken);
+    notifyListeners();
+    return true;
+  }
+
   Future<bool> signup(String name, String email, String password) async {
     _currentUser = await _userRepository.signup(name, email, password);
     notifyListeners();

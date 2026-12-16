@@ -1,5 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'google_sign_in_web_button_stub.dart'
+    if (dart.library.html) 'package:google_sign_in_web/web_only.dart'
+    as google_sign_in_web;
+import '../core/config/app_config.dart';
+import '../core/errors/app_exception.dart';
 import '../providers/auth_provider.dart';
 import 'signup_screen.dart';
 import 'main_screen.dart';
@@ -18,9 +28,31 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _isLoading = false;
   bool _isPasswordVisible = false;
   String? _errorMessage;
+  static final GoogleSignIn _googleSignIn = GoogleSignIn.instance;
+  late final Future<void> _googleInitialization;
+  StreamSubscription<GoogleSignInAuthenticationEvent>? _googleAuthSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    _googleInitialization = _googleSignIn.initialize(
+      clientId: kIsWeb ? AppConfig.googleServerClientId : null,
+      serverClientId: kIsWeb ? null : AppConfig.googleServerClientId,
+    );
+    if (kIsWeb) {
+      _googleInitialization.then<void>((_) {
+        if (!mounted) return;
+        _googleAuthSubscription = _googleSignIn.authenticationEvents.listen(
+          _handleGoogleAuthenticationEvent,
+          onError: _handleGoogleAuthenticationError,
+        );
+      }).catchError(_handleGoogleAuthenticationError);
+    }
+  }
 
   @override
   void dispose() {
+    _googleAuthSubscription?.cancel();
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -28,7 +60,10 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _handleLogin() async {
     if (_formKey.currentState!.validate()) {
-      setState(() { _isLoading = true; _errorMessage = null; });
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
       try {
         final success = await authProvider.login(
@@ -57,6 +92,79 @@ class _LoginScreenState extends State<LoginScreen> {
           });
         }
       }
+    }
+  }
+
+  Future<void> _handleGoogleLogin() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+    try {
+      await _googleInitialization;
+      if (!_googleSignIn.supportsAuthenticate()) {
+        throw Exception(
+            'Use the Google sign-in button provided by Google on this platform.');
+      }
+      final account = await _googleSignIn.authenticate();
+      await _completeGoogleSignIn(account);
+    } on GoogleSignInException catch (e) {
+      if (e.code != GoogleSignInExceptionCode.canceled && mounted) {
+        setState(() => _errorMessage =
+            'Google sign-in failed: ${e.description ?? e.code.name}');
+      }
+    } catch (e) {
+      if (mounted)
+        setState(
+            () => _errorMessage = e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _handleGoogleAuthenticationEvent(
+    GoogleSignInAuthenticationEvent event,
+  ) async {
+    if (event case GoogleSignInAuthenticationEventSignIn(:final user)) {
+      await _completeGoogleSignIn(user);
+    }
+  }
+
+  void _handleGoogleAuthenticationError(Object error) {
+    if (!mounted) return;
+    setState(() {
+      _isLoading = false;
+      _errorMessage = 'Google sign-in failed: ${error.toString()}';
+    });
+  }
+
+  Future<void> _completeGoogleSignIn(GoogleSignInAccount account) async {
+    if (mounted)
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
+    try {
+      final idToken = account.authentication.idToken;
+      if (idToken == null || idToken.isEmpty) {
+        throw Exception(
+            'Google did not return an ID token. Check the OAuth client setup.');
+      }
+      if (!mounted) return;
+      await Provider.of<AuthProvider>(context, listen: false)
+          .loginWithGoogle(idToken);
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const MainScreen()),
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(
+            () => _errorMessage = e.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -90,15 +198,18 @@ class _LoginScreenState extends State<LoginScreen> {
                     decoration: BoxDecoration(
                       color: Colors.red.withValues(alpha: 0.08),
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Colors.red.withValues(alpha: 0.3)),
+                      border:
+                          Border.all(color: Colors.red.withValues(alpha: 0.3)),
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.error_outline, color: Colors.red, size: 18),
+                        const Icon(Icons.error_outline,
+                            color: Colors.red, size: 18),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(_errorMessage!,
-                              style: const TextStyle(color: Colors.red, fontSize: 13)),
+                              style: const TextStyle(
+                                  color: Colors.red, fontSize: 13)),
                         ),
                       ],
                     ),
@@ -124,10 +235,13 @@ class _LoginScreenState extends State<LoginScreen> {
                     prefixIcon: const Icon(Icons.lock_outline),
                     suffixIcon: IconButton(
                       icon: Icon(
-                        _isPasswordVisible ? Icons.visibility : Icons.visibility_off,
+                        _isPasswordVisible
+                            ? Icons.visibility
+                            : Icons.visibility_off,
                       ),
                       onPressed: () {
-                        setState(() => _isPasswordVisible = !_isPasswordVisible);
+                        setState(
+                            () => _isPasswordVisible = !_isPasswordVisible);
                       },
                     ),
                   ),
@@ -155,7 +269,8 @@ class _LoginScreenState extends State<LoginScreen> {
                         ? const SizedBox(
                             height: 20,
                             width: 20,
-                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                            child: CircularProgressIndicator(
+                                color: Colors.white, strokeWidth: 2),
                           )
                         : const Text('LOGIN'),
                   ),
@@ -172,16 +287,23 @@ class _LoginScreenState extends State<LoginScreen> {
                   ],
                 ),
                 const SizedBox(height: 24),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    _socialButton(Icons.g_mobiledata, _showSocialUnavailable),
-                    const SizedBox(width: 20),
-                    _socialButton(Icons.apple, _showSocialUnavailable),
-                    const SizedBox(width: 20),
-                    _socialButton(Icons.facebook, _showSocialUnavailable),
-                  ],
-                ),
+                if (kIsWeb)
+                  SizedBox(
+                    width: 240,
+                    height: 44,
+                    child: google_sign_in_web.renderButton(),
+                  )
+                else
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      _socialButton(Icons.g_mobiledata, _handleGoogleLogin),
+                      const SizedBox(width: 20),
+                      _socialButton(Icons.apple, _showSocialUnavailable),
+                      const SizedBox(width: 20),
+                      _socialButton(Icons.facebook, _showSocialUnavailable),
+                    ],
+                  ),
                 const SizedBox(height: 24),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -191,10 +313,12 @@ class _LoginScreenState extends State<LoginScreen> {
                       onPressed: () {
                         Navigator.push(
                           context,
-                          MaterialPageRoute(builder: (context) => const SignupScreen()),
+                          MaterialPageRoute(
+                              builder: (context) => const SignupScreen()),
                         );
                       },
-                      child: const Text('Sign Up', style: TextStyle(fontWeight: FontWeight.bold)),
+                      child: const Text('Sign Up',
+                          style: TextStyle(fontWeight: FontWeight.bold)),
                     ),
                   ],
                 ),
@@ -209,13 +333,15 @@ class _LoginScreenState extends State<LoginScreen> {
   void _showSocialUnavailable() {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Social sign-in is not configured yet. Please sign in with email and password.'),
+        content: Text(
+            'Social sign-in is not configured yet. Please sign in with email and password.'),
       ),
     );
   }
 
   Future<void> _showForgotPasswordDialog() async {
-    final resetEmailCtrl = TextEditingController(text: _emailController.text.trim());
+    final resetEmailCtrl =
+        TextEditingController(text: _emailController.text.trim());
     final resetTokenCtrl = TextEditingController();
     final newPasswordCtrl = TextEditingController();
     final confirmPasswordCtrl = TextEditingController();
@@ -228,7 +354,8 @@ class _LoginScreenState extends State<LoginScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           title: const Text('Reset Password'),
           content: SingleChildScrollView(
             child: Form(
@@ -240,7 +367,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
                       child: Text(dialogError!,
-                          style: const TextStyle(color: Colors.red, fontSize: 12)),
+                          style:
+                              const TextStyle(color: Colors.red, fontSize: 12)),
                     ),
                   TextFormField(
                     controller: resetEmailCtrl,
@@ -257,20 +385,28 @@ class _LoginScreenState extends State<LoginScreen> {
                   if (resetRequested) ...[
                     const SizedBox(height: 12),
                     const Text(
-                      'Enter the reset token sent to your email. With the local development email setup, find it in the Django server window.',
+                      'Enter the 6-digit code sent to your registered email. Check Spam/Junk too. The code expires in 10 minutes.',
                       style: TextStyle(fontSize: 12),
                     ),
                     TextFormField(
                       controller: resetTokenCtrl,
-                      decoration: const InputDecoration(labelText: 'Reset token'),
-                      validator: (v) => (v == null || v.trim().isEmpty)
-                          ? 'Enter the reset token'
-                          : null,
+                      keyboardType: TextInputType.number,
+                      maxLength: 6,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: const InputDecoration(
+                        labelText: '6-digit email code',
+                        counterText: '',
+                      ),
+                      validator: (v) =>
+                          v == null || !RegExp(r'^\d{6}$').hasMatch(v.trim())
+                              ? 'Enter the 6-digit code from your email'
+                              : null,
                     ),
                     TextFormField(
                       controller: newPasswordCtrl,
                       obscureText: true,
-                      decoration: const InputDecoration(labelText: 'New password'),
+                      decoration:
+                          const InputDecoration(labelText: 'New password'),
                       validator: (v) => (v == null || v.length < 8)
                           ? 'Use at least 8 characters'
                           : null,
@@ -278,8 +414,8 @@ class _LoginScreenState extends State<LoginScreen> {
                     TextFormField(
                       controller: confirmPasswordCtrl,
                       obscureText: true,
-                      decoration:
-                          const InputDecoration(labelText: 'Confirm new password'),
+                      decoration: const InputDecoration(
+                          labelText: 'Confirm new password'),
                       validator: (v) => v != newPasswordCtrl.text
                           ? 'Passwords do not match'
                           : null,
@@ -307,8 +443,8 @@ class _LoginScreenState extends State<LoginScreen> {
                         final auth =
                             Provider.of<AuthProvider>(context, listen: false);
                         if (!resetRequested) {
-                          await auth.requestPasswordReset(
-                              resetEmailCtrl.text.trim());
+                          await auth
+                              .requestPasswordReset(resetEmailCtrl.text.trim());
                           setDialogState(() {
                             sending = false;
                             resetRequested = true;
@@ -332,7 +468,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       } catch (e) {
                         setDialogState(() {
                           sending = false;
-                          dialogError = e.toString();
+                          dialogError = e is AppException
+                              ? e.message
+                              : e.toString().replaceFirst('Exception: ', '');
                         });
                       }
                     },
@@ -342,7 +480,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       height: 16,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : Text(resetRequested ? 'Reset Password' : 'Send Reset Token'),
+                  : Text(resetRequested ? 'Verify & Set Password' : 'Send OTP'),
             ),
           ],
         ),

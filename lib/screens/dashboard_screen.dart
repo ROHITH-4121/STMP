@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:fl_chart/fl_chart.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import '../providers/task_provider.dart';
 import '../providers/auth_provider.dart';
@@ -43,12 +42,12 @@ class DashboardScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('Analytics',
-                      style: GoogleFonts.inter(
+                      style: TextStyle(
                           fontWeight: FontWeight.bold,
                           color: Colors.white,
                           fontSize: 18)),
                   Text('Hello, ${authProvider.userName ?? 'User'} 👋',
-                      style: GoogleFonts.inter(
+                      style: TextStyle(
                           fontSize: 11, color: Colors.white70)),
                 ],
               ),
@@ -78,7 +77,7 @@ class DashboardScreen extends StatelessWidget {
 
                 // ── Task Distribution Pie Chart ───────────────────────
                 Text('Task Distribution',
-                    style: GoogleFonts.inter(
+                    style: TextStyle(
                         fontSize: 17, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 14),
                 _buildPieChart(context, completed, pending, primary, isDark),
@@ -86,7 +85,7 @@ class DashboardScreen extends StatelessWidget {
 
                 // ── Weekly Productivity Bar Chart ─────────────────────
                 Text('Weekly Completions',
-                    style: GoogleFonts.inter(
+                    style: TextStyle(
                         fontSize: 17, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 14),
                 _buildBarChart(context, completedPerDay, primary, isDark),
@@ -140,12 +139,12 @@ class DashboardScreen extends StatelessWidget {
             Icon(icon, color: color, size: 26),
             const SizedBox(height: 8),
             Text(value,
-                style: GoogleFonts.inter(
+                style: TextStyle(
                     fontSize: 26,
                     fontWeight: FontWeight.bold,
                     color: color)),
             Text(label,
-                style: GoogleFonts.inter(
+                style: TextStyle(
                     fontSize: 11,
                     color: color.withValues(alpha: 0.8),
                     fontWeight: FontWeight.w600)),
@@ -197,7 +196,7 @@ class DashboardScreen extends StatelessWidget {
                 ),
               ),
               Text('${rate.round()}%',
-                  style: GoogleFonts.inter(
+                  style: TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.bold,
                       fontSize: 16)),
@@ -209,7 +208,7 @@ class DashboardScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('Productivity Score',
-                    style: GoogleFonts.inter(
+                    style: TextStyle(
                         color: Colors.white70, fontSize: 13)),
                 const SizedBox(height: 4),
                 Text(
@@ -218,14 +217,14 @@ class DashboardScreen extends StatelessWidget {
                       : rate >= 40
                           ? 'Good progress! 💪'
                           : 'Keep going! ⚡',
-                  style: GoogleFonts.inter(
+                  style: TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.bold,
                       fontSize: 18),
                 ),
                 const SizedBox(height: 6),
                 Text('Based on your task completion rate.',
-                    style: GoogleFonts.inter(
+                    style: TextStyle(
                         color: Colors.white60, fontSize: 11)),
               ],
             ),
@@ -255,7 +254,7 @@ class DashboardScreen extends StatelessWidget {
                   size: 48, color: primary.withValues(alpha: 0.3)),
               const SizedBox(height: 8),
               Text('No tasks yet',
-                  style: GoogleFonts.inter(
+                  style: TextStyle(
                       color: Colors.grey, fontWeight: FontWeight.w500)),
             ],
           ),
@@ -289,7 +288,7 @@ class DashboardScreen extends StatelessWidget {
                       color: Colors.green,
                       title: '$completed',
                       radius: 55,
-                      titleStyle: GoogleFonts.inter(
+                      titleStyle: TextStyle(
                           fontWeight: FontWeight.bold,
                           color: Colors.white,
                           fontSize: 13),
@@ -300,7 +299,7 @@ class DashboardScreen extends StatelessWidget {
                       color: Colors.orange,
                       title: '$pending',
                       radius: 55,
-                      titleStyle: GoogleFonts.inter(
+                      titleStyle: TextStyle(
                           fontWeight: FontWeight.bold,
                           color: Colors.white,
                           fontSize: 13),
@@ -333,7 +332,7 @@ class DashboardScreen extends StatelessWidget {
         ),
         const SizedBox(width: 6),
         Text(label,
-            style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w500)),
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500)),
       ],
     );
   }
@@ -366,7 +365,7 @@ class DashboardScreen extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(left: 8, bottom: 12),
             child: Text('Tasks completed each day',
-                style: GoogleFonts.inter(
+                style: TextStyle(
                     fontSize: 12,
                     color: Colors.grey,
                     fontWeight: FontWeight.w500)),
@@ -381,7 +380,7 @@ class DashboardScreen extends StatelessWidget {
                     getTooltipItem: (group, groupIndex, rod, rodIndex) {
                       return BarTooltipItem(
                         '${rod.toY.round()} tasks',
-                        GoogleFonts.inter(
+                        TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
                             fontSize: 12),
@@ -403,7 +402,7 @@ class DashboardScreen extends StatelessWidget {
                           padding: const EdgeInsets.only(top: 6),
                           child: Text(
                             dayLabels[idx],
-                            style: GoogleFonts.inter(
+                            style: TextStyle(
                               fontSize: 11,
                               fontWeight: isToday
                                   ? FontWeight.bold
@@ -427,7 +426,7 @@ class DashboardScreen extends StatelessWidget {
                         }
                         return Text(
                           value.round().toString(),
-                          style: GoogleFonts.inter(
+                          style: TextStyle(
                               fontSize: 10, color: Colors.grey),
                         );
                       },

@@ -22,36 +22,86 @@ class PlannerRepository {
 
   // ── Settings ──────────────────────────────────────────────────────────
 
-  Future<PlannerSettingsModel> loadSettings() async {
-    // 1. Try to sync settings from Django backend first
+  Map<String, dynamic>? _cachedSettings(String? email) {
+    final data = _storage.read<Map>(HiveKeys.plannerSettings, forUser: email);
+    if (data == null) return null;
     try {
-      final remoteSettings = await _apiClient.getPlannerSettings();
-      final settings = PlannerSettingsModel.fromJson(Map<String, dynamic>.from(remoteSettings));
-      await _storage.write(HiveKeys.plannerSettings, settings.toJson());
-      AppLogger.info('Planner settings synced from backend.', tag: _tag);
-      return settings;
-    } catch (e) {
-      AppLogger.warning('Failed to load planner settings from backend: $e. Falling back to local cache.', tag: _tag);
+      return Map<String, dynamic>.from(data);
+    } catch (_) {
+      return null;
     }
+  }
 
-    // 2. Fallback to Hive cache
-    final data = _storage.read<Map>(HiveKeys.plannerSettings);
+  List<Map<String, dynamic>>? _cachedSchedule(String? email) {
+    final data = _storage.read<List>(HiveKeys.plannerSchedule, forUser: email);
+    if (data == null) return null;
+    try {
+      return data.map((item) => Map<String, dynamic>.from(item)).toList();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  PlannerSettingsModel loadCachedSettings({String? forUser}) {
+    final data = _cachedSettings(forUser ?? _storage.currentUserEmail);
     if (data == null) return PlannerSettingsModel.defaults;
     try {
-      return PlannerSettingsModel.fromJson(Map<String, dynamic>.from(data));
+      return PlannerSettingsModel.fromJson(data);
     } catch (e) {
-      AppLogger.warning('Failed to parse planner settings: $e', tag: _tag);
+      AppLogger.warning('Failed to parse cached planner settings: $e',
+          tag: _tag);
       return PlannerSettingsModel.defaults;
     }
   }
 
-  Future<void> saveSettings(PlannerSettingsModel settings) async {
+  List<ScheduleEntryModel> loadCachedSchedule({String? forUser}) {
+    final data = _cachedSchedule(forUser ?? _storage.currentUserEmail);
+    if (data == null) return [];
+    try {
+      return data.map(ScheduleEntryModel.fromJson).toList();
+    } catch (e) {
+      AppLogger.warning('Failed to parse cached schedule: $e', tag: _tag);
+      return [];
+    }
+  }
+
+  Future<PlannerSettingsModel> loadSettings({String? forUser}) async {
+    final email = (forUser ?? _storage.currentUserEmail)?.toLowerCase().trim();
+    final cached = loadCachedSettings(forUser: email);
+    if (email == null || email.isEmpty) return cached;
+
+    // Keep the local account view available while remote data loads. Ignore a
+    // late response after the app has switched to a different signed-in user.
+    try {
+      final remoteSettings = await _apiClient.getPlannerSettings();
+      if (_storage.currentUserEmail != email) return cached;
+      final settings = PlannerSettingsModel.fromJson(
+          Map<String, dynamic>.from(remoteSettings));
+      await _storage.write(HiveKeys.plannerSettings, settings.toJson(),
+          forUser: email);
+      AppLogger.info('Planner settings synced from backend.', tag: _tag);
+      return settings;
+    } catch (e) {
+      AppLogger.warning(
+          'Failed to load planner settings from backend: $e. Falling back to local cache.',
+          tag: _tag);
+    }
+    return cached;
+  }
+
+  Future<void> saveSettings(PlannerSettingsModel settings,
+      {String? forUser}) async {
+    final email = (forUser ?? _storage.currentUserEmail)?.toLowerCase().trim();
     // Save locally first
-    await _storage.write(HiveKeys.plannerSettings, settings.toJson());
-    await _storage.write(HiveKeys.plannerOnboarded, true);
+    await _storage.write(HiveKeys.plannerSettings, settings.toJson(),
+        forUser: email);
+    await _storage.write(HiveKeys.plannerOnboarded, true, forUser: email);
     AppLogger.debug('Planner settings saved locally', tag: _tag);
 
     // Sync to backend
+    if (email == null || email.isEmpty || _storage.currentUserEmail != email) {
+      return;
+    }
     try {
       await _apiClient.updatePlannerSettings(settings.toJson());
       AppLogger.info('Planner settings synced to Django backend', tag: _tag);
@@ -62,57 +112,61 @@ class PlannerRepository {
 
   // ── Schedule ──────────────────────────────────────────────────────────
 
-  Future<List<ScheduleEntryModel>> loadSchedule() async {
-    // 1. Try to load from backend
+  Future<List<ScheduleEntryModel>> loadSchedule({String? forUser}) async {
+    final email = (forUser ?? _storage.currentUserEmail)?.toLowerCase().trim();
+    final cached = loadCachedSchedule(forUser: email);
+    if (email == null || email.isEmpty) return cached;
     try {
       final remoteSchedule = await _apiClient.getSchedule();
+      if (_storage.currentUserEmail != email) return cached;
       final list = remoteSchedule
-          .map((item) => ScheduleEntryModel.fromJson(Map<String, dynamic>.from(item)))
+          .map((item) =>
+              ScheduleEntryModel.fromJson(Map<String, dynamic>.from(item)))
           .toList();
-      await saveSchedule(list);
-      AppLogger.info('Schedule loaded and synced from Django backend.', tag: _tag);
+      // An empty response often means the backend has not generated a plan
+      // yet; retain the account's local copy instead of clearing it.
+      if (list.isEmpty && cached.isNotEmpty) return cached;
+      await saveSchedule(list, forUser: email);
+      AppLogger.info('Schedule loaded and synced from Django backend.',
+          tag: _tag);
       return list;
     } catch (e) {
-      AppLogger.warning('Failed to load schedule from backend: $e. Falling back to local cache.', tag: _tag);
+      AppLogger.warning(
+          'Failed to load schedule from backend: $e. Falling back to local cache.',
+          tag: _tag);
     }
 
-    // 2. Fallback to local cache
-    final data = _storage.read<List>(HiveKeys.plannerSchedule);
-    if (data == null) return [];
-    try {
-      return data
-          .map((item) => ScheduleEntryModel.fromJson(Map<String, dynamic>.from(item)))
-          .toList();
-    } catch (e) {
-      AppLogger.warning('Failed to parse schedule: $e', tag: _tag);
-      return [];
-    }
+    return cached;
   }
 
-  Future<void> saveSchedule(List<ScheduleEntryModel> schedule) async {
+  Future<void> saveSchedule(List<ScheduleEntryModel> schedule,
+      {String? forUser}) async {
     await _storage.write(
       HiveKeys.plannerSchedule,
       schedule.map((e) => e.toJson()).toList(),
+      forUser: forUser ?? _storage.currentUserEmail,
     );
   }
 
   Future<void> updateScheduleEntry(ScheduleEntryModel entry) async {
     try {
       await _apiClient.updateScheduleEntry(entry.id, entry.toJson());
-      AppLogger.info('Schedule entry ${entry.id} updated on backend', tag: _tag);
+      AppLogger.info('Schedule entry ${entry.id} updated on backend',
+          tag: _tag);
     } catch (e) {
-      AppLogger.warning('Failed to sync schedule entry ${entry.id} update: $e', tag: _tag);
+      AppLogger.warning('Failed to sync schedule entry ${entry.id} update: $e',
+          tag: _tag);
     }
   }
 
   // ── Reset ─────────────────────────────────────────────────────────────
 
-  Future<void> resetAll() async {
-    await _storage.delete(HiveKeys.plannerSettings);
-    await _storage.delete(HiveKeys.plannerOnboarded);
-    await _storage.delete(HiveKeys.plannerSchedule);
-    await _storage.delete(HiveKeys.plannerHistory);
-    await _storage.delete(HiveKeys.plannerAdaptiveLearning);
+  Future<void> resetAll({String? forUser}) async {
+    await _storage.delete(HiveKeys.plannerSettings, forUser: forUser);
+    await _storage.delete(HiveKeys.plannerOnboarded, forUser: forUser);
+    await _storage.delete(HiveKeys.plannerSchedule, forUser: forUser);
+    await _storage.delete(HiveKeys.plannerHistory, forUser: forUser);
+    await _storage.delete(HiveKeys.plannerAdaptiveLearning, forUser: forUser);
     AppLogger.info('Planner data reset locally', tag: _tag);
   }
 }

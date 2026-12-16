@@ -6,23 +6,24 @@ import 'package:path_provider/path_provider.dart';
 import 'package:intl/intl.dart';
 import '../core/constants/hive_keys.dart';
 import '../models/task_model.dart';
+import 'storage_service.dart';
 
 class BackupService {
   static final BackupService _instance = BackupService._internal();
   factory BackupService() => _instance;
   BackupService._internal();
 
-  Box get _settingsBox => Hive.box('settings');
+  final StorageService _storage = StorageService();
 
   static const String _lastBackupKey = 'lastBackupTime';
   static const String _lastBackupSizeKey = 'lastBackupSize';
   static const String _autoBackupKey = 'autoBackupEnabled';
 
   bool get autoBackupEnabled =>
-      _settingsBox.get(_autoBackupKey, defaultValue: false);
+      _storage.readOrDefault(_autoBackupKey, false);
 
   String get lastBackupTime {
-    final raw = _settingsBox.get(_lastBackupKey);
+    final raw = _storage.read<String>(_lastBackupKey);
     if (raw == null) return 'Never';
     try {
       final dt = DateTime.parse(raw);
@@ -33,7 +34,7 @@ class BackupService {
   }
 
   String get lastBackupSize {
-    final bytes = _settingsBox.get(_lastBackupSizeKey, defaultValue: 0) as int;
+    final bytes = _storage.readOrDefault(_lastBackupSizeKey, 0);
     if (bytes == 0) return 'N/A';
     if (bytes < 1024) return '$bytes B';
     if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
@@ -41,13 +42,13 @@ class BackupService {
   }
 
   Future<void> setAutoBackup(bool value) async {
-    await _settingsBox.put(_autoBackupKey, value);
+    await _storage.write(_autoBackupKey, value);
   }
 
   // ── Check if auto-backup is due (every 24 hours) ─────────────────────
   Future<void> runAutoBackupIfDue() async {
     if (!autoBackupEnabled) return;
-    final raw = _settingsBox.get(_lastBackupKey);
+    final raw = _storage.read<String>(_lastBackupKey);
     if (raw != null) {
       try {
         final last = DateTime.parse(raw);
@@ -60,7 +61,7 @@ class BackupService {
 
   // ── Collect all data into a single map ───────────────────────────────
   Future<Box<Task>> _resolveTaskBox() async {
-    final userEmail = _settingsBox.get(HiveKeys.userEmail);
+    final userEmail = _storage.read<String>(HiveKeys.userEmail);
     if (userEmail != null && userEmail.toString().isNotEmpty) {
       final boxName = HiveKeys.userTaskBox(userEmail.toString());
       if (Hive.isBoxOpen(boxName)) return Hive.box<Task>(boxName);
@@ -71,17 +72,7 @@ class BackupService {
   }
 
   Future<Map<String, dynamic>> _collectAllData() async {
-    final settingsBox = Hive.box(HiveKeys.settingsBox);
-    final Map<String, dynamic> settingsData = {};
-    for (final key in settingsBox.keys) {
-      try {
-        final value = settingsBox.get(key);
-        // Only serialize JSON-safe primitives
-        if (value is String || value is int || value is double || value is bool || value is List || value is Map) {
-          settingsData[key.toString()] = value;
-        }
-      } catch (_) {}
-    }
+    final settingsData = _storage.readAll();
 
     final List<Map<String, dynamic>> allTasks = [];
     try {
@@ -114,8 +105,8 @@ class BackupService {
       final file = File('${dir.path}/stm_backup_$timestamp.json');
       await file.writeAsString(jsonStr);
 
-      await _settingsBox.put(_lastBackupKey, DateTime.now().toIso8601String());
-      await _settingsBox.put(_lastBackupSizeKey, bytes.length);
+      await _storage.write(_lastBackupKey, DateTime.now().toIso8601String());
+      await _storage.write(_lastBackupSizeKey, bytes.length);
 
       debugPrint('[BackupService] Backup saved to: ${file.path}');
       return file.path;
@@ -137,11 +128,18 @@ class BackupService {
       // Restore settings
       final settings = data['settings'] as Map<String, dynamic>?;
       if (settings != null) {
-        final settingsBox = Hive.box(HiveKeys.settingsBox);
         for (final entry in settings.entries) {
-          // Skip auth state — user must re-login after restore
-          if (entry.key == HiveKeys.isAuthenticated) continue;
-          await settingsBox.put(entry.key, entry.value);
+          // Never restore session credentials or app-wide onboarding state.
+          if ({
+            HiveKeys.isAuthenticated,
+            HiveKeys.userName,
+            HiveKeys.userEmail,
+            HiveKeys.profilePicturePath,
+            HiveKeys.firstTime,
+            'jwt_access_token',
+            'jwt_refresh_token',
+          }.contains(entry.key)) continue;
+          await _storage.write(entry.key, entry.value);
         }
       }
 

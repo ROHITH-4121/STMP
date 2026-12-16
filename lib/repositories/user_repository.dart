@@ -61,11 +61,31 @@ class UserRepository {
         name: userData['name']?.toString() ?? normalizedEmail.split('@')[0],
         email: normalizedEmail,
         profilePicturePath: userData['profilePicturePath']?.toString(),
-        timeFormat: _storage.readOrDefault(HiveKeys.timeFormat, AppConstants.defaultTimeFormat),
-        dateFormat: _storage.readOrDefault(HiveKeys.dateFormat, AppConstants.defaultDateFormat),
-        weekStartsOn: _storage.readOrDefault(HiveKeys.weekStartsOn, AppConstants.defaultWeekStartsOn),
-        timezone: _storage.readOrDefault(HiveKeys.timezone, AppConstants.defaultTimezone),
-        language: _normalizeLanguage(_storage.readOrDefault(HiveKeys.language, AppConstants.defaultLanguage)),
+        timeFormat: _storage.readOrDefault(
+          HiveKeys.timeFormat,
+          AppConstants.defaultTimeFormat,
+          forUser: normalizedEmail,
+        ),
+        dateFormat: _storage.readOrDefault(
+          HiveKeys.dateFormat,
+          AppConstants.defaultDateFormat,
+          forUser: normalizedEmail,
+        ),
+        weekStartsOn: _storage.readOrDefault(
+          HiveKeys.weekStartsOn,
+          AppConstants.defaultWeekStartsOn,
+          forUser: normalizedEmail,
+        ),
+        timezone: _storage.readOrDefault(
+          HiveKeys.timezone,
+          AppConstants.defaultTimezone,
+          forUser: normalizedEmail,
+        ),
+        language: _normalizeLanguage(_storage.readOrDefault(
+          HiveKeys.language,
+          AppConstants.defaultLanguage,
+          forUser: normalizedEmail,
+        )),
         isAuthenticated: true,
       );
 
@@ -96,6 +116,30 @@ class UserRepository {
     } catch (e) {
       AppLogger.error('Login request failed', exception: e, tag: _tag);
       throw AuthException('Login failed: ${e.toString()}', code: 'LOGIN_FAILURE', cause: e);
+    }
+  }
+
+  Future<UserModel> loginWithGoogle(String idToken) async {
+    try {
+      final response = await _apiClient.loginWithGoogle(idToken);
+      final userData = response['user'] as Map<String, dynamic>;
+      final email = userData['email'].toString().toLowerCase().trim();
+      final user = UserModel(
+        id: userData['id']?.toString() ?? email,
+        name: userData['name']?.toString() ?? email.split('@')[0],
+        email: email,
+        profilePicturePath: userData['avatar_url']?.toString(),
+        timeFormat: _storage.readOrDefault(HiveKeys.timeFormat, AppConstants.defaultTimeFormat, forUser: email),
+        dateFormat: _storage.readOrDefault(HiveKeys.dateFormat, AppConstants.defaultDateFormat, forUser: email),
+        weekStartsOn: _storage.readOrDefault(HiveKeys.weekStartsOn, AppConstants.defaultWeekStartsOn, forUser: email),
+        timezone: _storage.readOrDefault(HiveKeys.timezone, AppConstants.defaultTimezone, forUser: email),
+        language: _normalizeLanguage(_storage.readOrDefault(HiveKeys.language, AppConstants.defaultLanguage, forUser: email)),
+        isAuthenticated: true,
+      );
+      await _persistSession(user);
+      return user;
+    } catch (e) {
+      throw AuthException('Google sign-in failed: $e', code: 'GOOGLE_LOGIN_FAILURE', cause: e);
     }
   }
 
@@ -136,7 +180,7 @@ class UserRepository {
     } catch (e) {
       AppLogger.warning('Logout request to server failed: $e', tag: _tag);
     } finally {
-      await _storage.write(HiveKeys.isAuthenticated, false);
+      await _storage.clearSession();
       AppLogger.info('User logged out locally', tag: _tag);
     }
   }
@@ -147,10 +191,7 @@ class UserRepository {
     } catch (e) {
       AppLogger.warning('Delete account request to server failed: $e', tag: _tag);
     } finally {
-      await _storage.delete(HiveKeys.isAuthenticated);
-      await _storage.delete(HiveKeys.userName);
-      await _storage.delete(HiveKeys.userEmail);
-      await _storage.delete(HiveKeys.profilePicturePath);
+      await _storage.clearCurrentUserData(forUser: _storage.currentUserEmail);
       AppLogger.info('Account deleted locally', tag: _tag);
     }
   }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../models/task_model.dart';
 import '../repositories/task_repository.dart';
@@ -10,28 +12,54 @@ class TaskProvider extends ChangeNotifier {
   final TaskRepository _repository = TaskRepository();
   String? _currentUserEmail;
   bool _hasInitializedUser = false;
+  int _userGeneration = 0;
+  bool _isLoadingUserData = false;
 
   TaskProvider();
 
   Future<void> updateUser(String? email) async {
-    if (_hasInitializedUser && _currentUserEmail == email) return;
-    _currentUserEmail = email;
-    await _repository.switchUser(email);
-    if (email != null && email.isNotEmpty) {
-      await _repository.maybeAddSampleTasks(email);
-      // Synchronize with Django backend when user is updated
-      await syncTasks();
-    } else {
-      await syncTaskReminders();
-    }
+    final normalizedEmail = email?.toLowerCase().trim();
+    if (_hasInitializedUser && _currentUserEmail == normalizedEmail) return;
+
+    final generation = ++_userGeneration;
+    final previousTasks = tasks;
+    _currentUserEmail = normalizedEmail;
+    _isLoadingUserData = true;
+    notifyListeners();
+    await _repository.switchUser(normalizedEmail);
+    if (generation != _userGeneration) return;
+
     _hasInitializedUser = true;
+    _isLoadingUserData = false;
+    // Show this account's local cache immediately. Network requests below must
+    // never hold the Home screen on an empty/loading state.
+    notifyListeners();
+
+    for (final task in previousTasks) {
+      await NotificationService().cancelTaskReminders(task.id);
+    }
+    unawaited(syncTaskReminders());
+
+    if (normalizedEmail != null && normalizedEmail.isNotEmpty) {
+      unawaited(_syncAccountData(normalizedEmail, generation));
+    }
+  }
+
+  Future<void> _syncAccountData(String email, int generation) async {
+    await _repository.removeSampleTasks();
+    if (generation != _userGeneration || _currentUserEmail != email) return;
+    await syncTasks();
+    if (generation != _userGeneration || _currentUserEmail != email) return;
     notifyListeners();
   }
 
   // ── Getters ───────────────────────────────────────────────────────────
-  List<Task> get tasks => _repository.getAll();
-  List<Task> get pendingTasks => _repository.getPending();
-  List<Task> get completedTasks => _repository.getCompleted();
+  bool get isLoadingUserData => _isLoadingUserData;
+  List<Task> get tasks => _isLoadingUserData ? [] : _repository.getAll();
+  List<Task> get pendingTasks =>
+      _isLoadingUserData ? [] : _repository.getPending();
+  List<Task> get completedTasks =>
+      _isLoadingUserData ? [] : _repository.getCompleted();
 
   // ── CRUD operations ───────────────────────────────────────────────────
   Future<void> addTask(Task task) async {
@@ -40,6 +68,9 @@ class TaskProvider extends ChangeNotifier {
       return;
     }
     await _repository.save(task);
+    if (task.hasReminder && NotificationService().notificationsEnabled) {
+      await NotificationService().ensureReminderPermissions();
+    }
     await NotificationService().syncTaskReminder(task);
     NotificationService().showInstantNotification(
       'Task Added ✓',
@@ -50,14 +81,16 @@ class TaskProvider extends ChangeNotifier {
 
   Future<void> updateTask(Task task) async {
     await _repository.save(task);
+    if (task.hasReminder && NotificationService().notificationsEnabled) {
+      await NotificationService().ensureReminderPermissions();
+    }
     await NotificationService().syncTaskReminder(task);
     notifyListeners();
   }
 
   Future<void> deleteTask(Task task) async {
     await _repository.delete(task.id);
-    await NotificationService()
-        .cancelNotification(NotificationService().taskNotificationId(task.id));
+    await NotificationService().cancelTaskReminders(task.id);
     notifyListeners();
   }
 
@@ -91,6 +124,7 @@ class TaskProvider extends ChangeNotifier {
 
   // ── Filtering & Sorting ───────────────────────────────────────────────
   List<Task> getFilteredTasks({String query = '', String filter = 'All'}) {
+    if (_isLoadingUserData) return [];
     return _repository.getFiltered(query: query, priority: filter);
   }
 

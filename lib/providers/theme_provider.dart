@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../services/settings_service.dart';
+import '../services/storage_service.dart';
 
 /// Supported color accent themes
 enum AppColorTheme {
@@ -26,6 +26,7 @@ class ThemeProvider extends ChangeNotifier {
   AppBrightnessMode _brightnessMode = AppBrightnessMode.dark;
   AppColorTheme _colorTheme = AppColorTheme.blue;
   bool _isLoaded = false;
+  String? _activeUserEmail;
 
   // Dashboard customization
   double _fontSize = 1.0;
@@ -84,6 +85,16 @@ class ThemeProvider extends ChangeNotifier {
 
   // ── Constructor ───────────────────────────────────────────────────────
   ThemeProvider() {
+    _activeUserEmail = StorageService().currentUserEmail;
+    _loadSettings();
+  }
+
+  void updateUser(String? email) {
+    final normalized = email?.toLowerCase().trim();
+    if (_activeUserEmail == normalized) return;
+    _activeUserEmail = normalized;
+    _isLoaded = false;
+    notifyListeners();
     _loadSettings();
   }
 
@@ -94,7 +105,8 @@ class ThemeProvider extends ChangeNotifier {
       _brightnessMode = AppBrightnessMode.values[brightness.clamp(0, 2)];
 
       final colorIndex = _settingsService.colorThemeIndex;
-      _colorTheme = AppColorTheme.values[colorIndex.clamp(0, AppColorTheme.values.length - 1)];
+      _colorTheme = AppColorTheme
+          .values[colorIndex.clamp(0, AppColorTheme.values.length - 1)];
 
       _fontSize = _settingsService.fontSize;
       _cornerRadius = _settingsService.cornerRadius;
@@ -123,7 +135,8 @@ class ThemeProvider extends ChangeNotifier {
 
   // Legacy toggle for backward compat
   void toggleTheme() {
-    _brightnessMode = isDarkMode ? AppBrightnessMode.light : AppBrightnessMode.dark;
+    _brightnessMode =
+        isDarkMode ? AppBrightnessMode.light : AppBrightnessMode.dark;
     _settingsService.setBrightnessModeIndex(_brightnessMode.index);
     notifyListeners();
   }
@@ -174,9 +187,9 @@ class ThemeProvider extends ChangeNotifier {
       colorScheme: scheme,
       brightness: dark ? Brightness.dark : Brightness.light,
       scaffoldBackgroundColor: _scaffoldBg(dark),
-      textTheme: GoogleFonts.interTextTheme(
-        dark ? ThemeData.dark().textTheme : ThemeData.light().textTheme,
-      ).apply(
+      textTheme:
+          (dark ? ThemeData.dark().textTheme : ThemeData.light().textTheme)
+              .apply(
         bodyColor: dark ? Colors.white : const Color(0xFF1A1A2E),
         displayColor: dark ? Colors.white : const Color(0xFF1A1A2E),
       ),
@@ -193,8 +206,8 @@ class ThemeProvider extends ChangeNotifier {
         backgroundColor: dark ? const Color(0xFF0F172A) : scheme.surface,
         foregroundColor: dark ? Colors.white : scheme.onSurface,
         centerTitle: false,
-        titleTextStyle: GoogleFonts.inter(
-          fontSize: 20 * _fontSize,
+        titleTextStyle: TextStyle(
+          fontSize: 20,
           fontWeight: FontWeight.bold,
           color: dark ? Colors.white : const Color(0xFF1A1A2E),
         ),
@@ -203,7 +216,7 @@ class ThemeProvider extends ChangeNotifier {
         backgroundColor: dark ? const Color(0xFF0F172A) : scheme.surface,
         indicatorColor: seed.withValues(alpha: 0.2),
         labelTextStyle: WidgetStateProperty.all(
-          GoogleFonts.inter(fontSize: 12 * _fontSize, fontWeight: FontWeight.w500),
+          const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
@@ -214,9 +227,9 @@ class ThemeProvider extends ChangeNotifier {
             borderRadius: BorderRadius.circular(radius * 0.75),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-          textStyle: GoogleFonts.inter(
+          textStyle: TextStyle(
             fontWeight: FontWeight.bold,
-            fontSize: 14 * _fontSize,
+            fontSize: 14,
           ),
         ),
       ),
@@ -236,7 +249,8 @@ class ThemeProvider extends ChangeNotifier {
         fillColor: dark
             ? Colors.white.withValues(alpha: 0.05)
             : Colors.black.withValues(alpha: 0.03),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {
@@ -244,12 +258,15 @@ class ThemeProvider extends ChangeNotifier {
           return null;
         }),
         trackColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return seed.withValues(alpha: 0.5);
+          if (states.contains(WidgetState.selected))
+            return seed.withValues(alpha: 0.5);
           return null;
         }),
       ),
       dividerTheme: DividerThemeData(
-        color: dark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.08),
+        color: dark
+            ? Colors.white.withValues(alpha: 0.08)
+            : Colors.black.withValues(alpha: 0.08),
         thickness: 1,
       ),
       listTileTheme: ListTileThemeData(

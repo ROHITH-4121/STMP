@@ -121,66 +121,90 @@ class ScheduleGenerator {
       hydrationCheckMinutes = 0;
     }
     if (s.remindStretching) {
-      addBlock('stretch_morning', 'Morning Stretch 🧘', 10, 'Health', 'reminder');
+      addBlock(
+          'stretch_morning', 'Morning Stretch 🧘', 10, 'Health', 'reminder');
       consecutiveWorkMinutes = 0;
     }
 
     // ── 3. Exercise ───────────────────────────────────────────────────────
     if (s.exerciseMinutes > 0) {
-      addBlock('exercise_block', 'Exercise Session 💪', s.exerciseMinutes, 'Fitness', 'task', priority: 'High');
+      addBlock('exercise_block', 'Exercise Session 💪', s.exerciseMinutes,
+          'Fitness', 'task',
+          priority: 'High');
       consecutiveWorkMinutes = 0;
     }
 
     // ── 4. Morning prep ───────────────────────────────────────────────────
-    if (s.bathMinutes > 0) addBlock('bath_block', 'Bath & Freshen Up 🚿', s.bathMinutes, 'Personal', 'task');
-    if (s.readyMinutes > 0) addBlock('ready_block', 'Getting Ready 👔', s.readyMinutes, 'Personal', 'task');
+    if (s.bathMinutes > 0)
+      addBlock('bath_block', 'Bath & Freshen Up 🚿', s.bathMinutes, 'Personal',
+          'task');
+    if (s.readyMinutes > 0)
+      addBlock('ready_block', 'Getting Ready 👔', s.readyMinutes, 'Personal',
+          'task');
 
     // ── 5. Breakfast ──────────────────────────────────────────────────────
     if (s.breakfastMinutes > 0) {
-      addBlock('breakfast_block', 'Breakfast 🍳', s.breakfastMinutes, 'Health', 'meal');
+      addBlock('breakfast_block', 'Breakfast 🍳', s.breakfastMinutes, 'Health',
+          'meal');
     }
 
     // ── 6. Meditation ─────────────────────────────────────────────────────
     if (s.meditationMinutes > 0) {
-      addBlock('meditation_block', 'Meditation 🧘', s.meditationMinutes, 'Personal', 'task');
+      addBlock('meditation_block', 'Meditation 🧘', s.meditationMinutes,
+          'Personal', 'task');
     }
 
     // ── 7. Work / College block ───────────────────────────────────────────
-    final isWeekend = now.weekday == DateTime.saturday || now.weekday == DateTime.sunday;
+    final isWeekend =
+        now.weekday == DateTime.saturday || now.weekday == DateTime.sunday;
     final isWorkingDay = s.workingDays.contains(now.weekday);
     final hasWorkToday = isWorkingDay || (isWeekend && s.workOnWeekends);
 
     final workStart = AppDateUtils.parseTimeOfDay(s.leaveTime, now);
     final workEnd = AppDateUtils.parseTimeOfDay(s.returnTime, now);
     final workCategory = s.workMode == 'College' ? 'Study' : 'Work';
-    final workTitle = s.workMode == 'College' ? 'College Classes 📚' : 'Deep Focus Work 💼';
+    final workTitle =
+        s.workMode == 'College' ? 'College Classes 📚' : 'Deep Focus Work 💼';
 
     List<DateTimeRange> freeSlots = [];
 
-    if (hasWorkToday && workStart.isAfter(currentTime) && workStart.isBefore(sleepTime)) {
+    if (hasWorkToday && workStart.isBefore(sleepTime)) {
       // Time before commute/work
-      final freeBeforeWork = workStart.difference(currentTime).inMinutes;
+      final freeBeforeWork = workStart.isAfter(currentTime)
+          ? workStart.difference(currentTime).inMinutes
+          : 0;
       if (freeBeforeWork > 30) {
-        final readingSlot = (freeBeforeWork - (s.commuteMinutes > 0 ? s.commuteMinutes : 0)).clamp(0, 60);
+        final readingSlot =
+            (freeBeforeWork - (s.commuteMinutes > 0 ? s.commuteMinutes : 0))
+                .clamp(0, 60);
         if (readingSlot > 10) {
-          addBlock('pre_work_reading', 'Personal Development 📖', readingSlot, 'Personal', 'task');
+          addBlock('pre_work_reading', 'Personal Development 📖', readingSlot,
+              'Personal', 'task');
         }
       }
 
       // Commute to work
+      // Work hours are a protected block. Morning routines can run long, but
+      // they must never make the planner treat a work day as a free day.
+      if (currentTime.isBefore(workStart)) currentTime = workStart;
       if (s.commuteMinutes > 0 && s.workMode != 'Home') {
-        addBlock('commute_to_work', 'Commute to ${s.workMode == 'College' ? 'College' : 'Work'} 🚌',
-            s.commuteMinutes, 'Routine', 'commute');
+        addBlock(
+            'commute_to_work',
+            'Commute to ${s.workMode == 'College' ? 'College' : 'Work'} 🚌',
+            s.commuteMinutes,
+            'Routine',
+            'commute');
       } else {
-        currentTime = workStart;
+        if (currentTime.isBefore(workStart)) currentTime = workStart;
       }
 
       // Morning work
-      final lunchBreakPoint = workStart.add(
-          Duration(hours: ((workEnd.difference(workStart).inHours / 2)).floor()));
+      final lunchBreakPoint = workStart.add(Duration(
+          hours: ((workEnd.difference(workStart).inHours / 2)).floor()));
       final morningWorkDur = lunchBreakPoint.difference(currentTime).inMinutes;
       if (morningWorkDur > 0) {
-        addBlock('work_morning', '$workTitle (Morning)', morningWorkDur, workCategory, 'work_session',
+        addBlock('work_morning', '$workTitle (Morning)', morningWorkDur,
+            workCategory, 'work_session',
             priority: 'High', difficulty: 'High');
       }
       addStretchIfNeeded();
@@ -188,7 +212,8 @@ class ScheduleGenerator {
 
       // Lunch
       if (s.lunchMinutes > 0) {
-        addBlock('lunch_block', 'Lunch Break 🍱', s.lunchMinutes, 'Health', 'meal');
+        addBlock(
+            'lunch_block', 'Lunch Break 🍱', s.lunchMinutes, 'Health', 'meal');
       }
       if (s.remindWater) {
         addBlock('water_midday', 'Drink Water 💧', 5, 'Health', 'reminder');
@@ -198,7 +223,8 @@ class ScheduleGenerator {
       // Afternoon work
       final afternoonWorkDur = workEnd.difference(currentTime).inMinutes;
       if (afternoonWorkDur > 15) {
-        addBlock('work_afternoon', '$workTitle (Afternoon)', afternoonWorkDur, workCategory, 'work_session',
+        addBlock('work_afternoon', '$workTitle (Afternoon)', afternoonWorkDur,
+            workCategory, 'work_session',
             priority: 'High', difficulty: 'Medium');
         addStretchIfNeeded();
       }
@@ -207,7 +233,8 @@ class ScheduleGenerator {
 
       // Commute home
       if (s.commuteMinutes > 0 && s.workMode != 'Home') {
-        addBlock('commute_home', 'Commute Home 🏠', s.commuteMinutes, 'Routine', 'commute');
+        addBlock('commute_home', 'Commute Home 🏠', s.commuteMinutes, 'Routine',
+            'commute');
       }
     } else {
       // No formal work today — free morning schedule
@@ -218,7 +245,8 @@ class ScheduleGenerator {
       }
       if (lunchTarget.isAfter(currentTime)) currentTime = lunchTarget;
       if (s.lunchMinutes > 0) {
-        addBlock('lunch_block', 'Lunch Break 🍱', s.lunchMinutes, 'Health', 'meal');
+        addBlock(
+            'lunch_block', 'Lunch Break 🍱', s.lunchMinutes, 'Health', 'meal');
       }
     }
 
@@ -230,11 +258,15 @@ class ScheduleGenerator {
 
     // Free afternoon / evening slot for tasks
     if (effectiveDinnerTime.difference(currentTime).inMinutes > 20) {
-      freeSlots.add(DateTimeRange(start: currentTime, end: effectiveDinnerTime));
+      freeSlots
+          .add(DateTimeRange(start: currentTime, end: effectiveDinnerTime));
     }
 
     // ── 9. Schedule prioritized tasks in free slots ───────────────────────
-    final pendingTasks = allTasks.where((t) => !t.isCompleted).toList();
+    final pendingTasks = <String, Task>{
+      for (final task in allTasks.where((task) => !task.isCompleted))
+        task.id: task,
+    }.values.toList();
     final sortedTasks = _prioritizer.sortByPriority(pendingTasks, settings: s);
 
     List<ScheduleEntryModel> scheduledTasks = [];
@@ -295,7 +327,8 @@ class ScheduleGenerator {
           }
 
           // Short break after task
-          if (breakDur > 0 && slotPointer.add(Duration(minutes: breakDur)).isBefore(slotEnd)) {
+          if (breakDur > 0 &&
+              slotPointer.add(Duration(minutes: breakDur)).isBefore(slotEnd)) {
             scheduledTasks.add(ScheduleEntryModel(
               id: 'break_${slotPointer.millisecondsSinceEpoch}',
               title: 'Short Break ☕',
@@ -356,7 +389,8 @@ class ScheduleGenerator {
     if (s.readingMinutes > 0) {
       final rem = sleepTime.difference(currentTime).inMinutes;
       if (rem > s.readingMinutes + 45) {
-        addBlock('reading_block', 'Evening Reading 📖', s.readingMinutes, 'Personal', 'task');
+        addBlock('reading_block', 'Evening Reading 📖', s.readingMinutes,
+            'Personal', 'task');
       }
     }
 
@@ -364,21 +398,24 @@ class ScheduleGenerator {
     if (s.familyTimeMinutes > 0) {
       final rem = sleepTime.difference(currentTime).inMinutes;
       if (rem > s.familyTimeMinutes + 30) {
-        addBlock('family_block', 'Family Time ❤️', s.familyTimeMinutes, 'Personal', 'task');
+        addBlock('family_block', 'Family Time ❤️', s.familyTimeMinutes,
+            'Personal', 'task');
       }
     }
 
     // Wind down
     final rem = sleepTime.difference(currentTime).inMinutes;
     if (rem > 20) {
-      addBlock('wind_down', 'Plan Tomorrow & Wind Down 📝', 15, 'Personal', 'reminder');
+      addBlock('wind_down', 'Plan Tomorrow & Wind Down 📝', 15, 'Personal',
+          'reminder');
     }
 
     // Sleep preparation reminder
     if (s.remindSleep) {
       final rem2 = sleepTime.difference(currentTime).inMinutes;
       if (rem2 > 0) {
-        addBlock('sleep_prep', 'Prepare for Sleep 🌙', rem2.clamp(5, 15), 'Health', 'reminder');
+        addBlock('sleep_prep', 'Prepare for Sleep 🌙', rem2.clamp(5, 15),
+            'Health', 'reminder');
       }
     }
 
@@ -424,8 +461,13 @@ class ScheduleGenerator {
     var pointer = afterTime;
 
     for (final goal in s.goals) {
-      final entry = goalSessionMap[goal];
-      if (entry == null) continue;
+      final entry = goalSessionMap[goal] ??
+          (
+            '${goal.trim()} Session',
+            _categoryForCustomGoal(goal),
+            s.focusDuration.clamp(20, 90).toInt(),
+            'task',
+          );
       final (title, category, duration, type) = entry;
       final end = pointer.add(Duration(minutes: duration));
       if (end.isAfter(beforeTime)) break;
@@ -443,6 +485,25 @@ class ScheduleGenerator {
     }
 
     return sessions;
+  }
+
+  String _categoryForCustomGoal(String goal) {
+    final value = goal.toLowerCase();
+    if (['study', 'exam', 'learn', 'course', 'code', 'program']
+        .any(value.contains)) {
+      return 'Study';
+    }
+    if (['gym', 'fitness', 'workout', 'run', 'muscle', 'weight']
+        .any(value.contains)) {
+      return 'Fitness';
+    }
+    if (['work', 'career', 'project', 'business'].any(value.contains)) {
+      return 'Work';
+    }
+    if (['health', 'sleep', 'meditat', 'therapy'].any(value.contains)) {
+      return 'Health';
+    }
+    return 'Personal';
   }
 }
 

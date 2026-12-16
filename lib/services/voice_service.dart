@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
-import 'package:hive_flutter/hive_flutter.dart';
+import 'storage_service.dart';
 
 /// Singleton voice service wrapping flutter_tts.
 /// Reads settings from Hive 'settings' box on every speak call
@@ -21,7 +21,7 @@ class VoiceService {
   final FlutterTts _tts = FlutterTts();
   bool _initialized = false;
 
-  Box get _box => Hive.box('settings');
+  final StorageService _storage = StorageService();
 
   // ── Settings keys ─────────────────────────────────────────────────────
   static const String _keyEnabled = 'voice_enabled';
@@ -31,27 +31,27 @@ class VoiceService {
   static const String _keyVolume = 'voice_volume';
 
   // ── Persisted settings getters ─────────────────────────────────────────
-  bool get isEnabled => _box.get(_keyEnabled, defaultValue: true);
-  String get gender => _box.get(_keyGender, defaultValue: 'system');
-  double get rate => (_box.get(_keyRate, defaultValue: 0.5) as num).toDouble();
-  double get pitch => (_box.get(_keyPitch, defaultValue: 1.0) as num).toDouble();
-  double get volume => (_box.get(_keyVolume, defaultValue: 0.8) as num).toDouble();
+  bool get isEnabled => _storage.readOrDefault(_keyEnabled, true);
+  String get gender => _storage.readOrDefault(_keyGender, 'system');
+  double get rate => _storage.readOrDefault(_keyRate, 0.5);
+  double get pitch => _storage.readOrDefault(_keyPitch, 1.0);
+  double get volume => _storage.readOrDefault(_keyVolume, 0.8);
 
   // ── Persisted settings setters ─────────────────────────────────────────
   Future<void> setEnabled(bool value) async =>
-      await _box.put(_keyEnabled, value);
+      await _storage.write(_keyEnabled, value);
 
   Future<void> setGender(String value) async =>
-      await _box.put(_keyGender, value);
+      await _storage.write(_keyGender, value);
 
   Future<void> setRate(double value) async =>
-      await _box.put(_keyRate, value.clamp(0.1, 2.0));
+      await _storage.write(_keyRate, value.clamp(0.1, 2.0));
 
   Future<void> setPitch(double value) async =>
-      await _box.put(_keyPitch, value.clamp(0.5, 2.0));
+      await _storage.write(_keyPitch, value.clamp(0.5, 2.0));
 
   Future<void> setVolume(double value) async =>
-      await _box.put(_keyVolume, value.clamp(0.0, 1.0));
+      await _storage.write(_keyVolume, value.clamp(0.0, 1.0));
 
   // ── Initialization ─────────────────────────────────────────────────────
   Future<void> init() async {

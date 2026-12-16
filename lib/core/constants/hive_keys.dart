@@ -8,6 +8,7 @@ class HiveKeys {
   // ── Box names ─────────────────────────────────────────────────────────
   static const String settingsBox = 'settings';
   static const String tasksBox = 'tasks';
+  static const String legacyTasksMigrated = 'legacyTasksMigrated';
 
   /// Returns the per-user task box name for the given email.
   static String userTaskBox(String email) =>

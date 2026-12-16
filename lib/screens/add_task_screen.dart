@@ -3,12 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:hive_flutter/hive_flutter.dart';
 import '../models/task_model.dart';
 import '../providers/task_provider.dart';
 import '../providers/planner_provider.dart';
 import '../helpers/ai_helper.dart';
+import '../services/storage_service.dart';
 
 class AddTaskScreen extends StatefulWidget {
   final Task? task;
@@ -37,12 +36,26 @@ class _AddTaskScreenState extends State<AddTaskScreen>
   late Animation<double> _fadeIn;
 
   static const _categories = [
-    'General', 'Work', 'Personal', 'Study', 'Shopping', 'Fitness',
-    'Health', 'Finance', 'Travel', 'Home',
+    'General',
+    'Work',
+    'Personal',
+    'Study',
+    'Shopping',
+    'Fitness',
+    'Health',
+    'Finance',
+    'Travel',
+    'Home',
   ];
 
   static const _reminderTypes = [
-    'none', 'one-time', 'daily', 'weekly', 'monthly', 'birthday', 'anniversary',
+    'none',
+    'one-time',
+    'daily',
+    'weekly',
+    'monthly',
+    'birthday',
+    'anniversary',
   ];
 
   static const _reminderLabels = {
@@ -71,8 +84,8 @@ class _AddTaskScreenState extends State<AddTaskScreen>
     _title = widget.task?.title ?? '';
     _description = widget.task?.description ?? '';
     _notes = widget.task?.notes ?? '';
-    _selectedDate = widget.task?.dueDate ??
-        DateTime.now().add(const Duration(days: 1));
+    _selectedDate =
+        widget.task?.dueDate ?? DateTime.now().add(const Duration(days: 1));
     _selectedTime = TimeOfDay.fromDateTime(_selectedDate);
     final rawPriority = widget.task?.priority ?? 'Medium';
     _priority = const ['High', 'Medium', 'Low'].contains(rawPriority)
@@ -80,8 +93,8 @@ class _AddTaskScreenState extends State<AddTaskScreen>
         : 'High';
     final rawCategory = widget.task?.category ?? 'General';
     _category = _categories.contains(rawCategory) ? rawCategory : 'General';
-    _reminderType = widget.task?.reminderType ?? 'none';
-    _hasReminder = widget.task?.hasReminder ?? false;
+    _reminderType = widget.task?.reminderType ?? 'one-time';
+    _hasReminder = widget.task?.hasReminder ?? true;
 
     _animController = AnimationController(
         duration: const Duration(milliseconds: 400), vsync: this);
@@ -163,8 +176,7 @@ class _AddTaskScreenState extends State<AddTaskScreen>
         } else {
           await provider.updateTask(task);
         }
-        if (Hive.box('settings')
-                .get('ai_autoSchedule', defaultValue: true) &&
+        if (StorageService().readOrDefault('ai_autoSchedule', true) &&
             plannerProvider.isOnboarded) {
           unawaited(plannerProvider.generateSchedule(provider.tasks));
         }
@@ -195,7 +207,7 @@ class _AddTaskScreenState extends State<AddTaskScreen>
                 : const Icon(Icons.check),
             label: Text(
               _isSaving ? 'Saving…' : 'Save',
-              style: GoogleFonts.inter(fontWeight: FontWeight.bold),
+              style: TextStyle(fontWeight: FontWeight.bold),
             ),
           ),
         ],
@@ -215,16 +227,15 @@ class _AddTaskScreenState extends State<AddTaskScreen>
                   decoration: InputDecoration(
                     labelText: 'Task Title *',
                     hintText: 'What needs to be done?',
-                    prefixIcon:
-                        Icon(Icons.title, color: primary),
+                    prefixIcon: Icon(Icons.title, color: primary),
                   ),
-                  style: GoogleFonts.inter(fontSize: 16, fontWeight: FontWeight.w500),
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
                   validator: (val) =>
                       val!.trim().isEmpty ? 'Please enter a title' : null,
                   onChanged: (val) {
                     _title = val;
-                    if (Hive.box('settings')
-                        .get('ai_autoPrioritize', defaultValue: true)) {
+                    if (StorageService()
+                        .readOrDefault('ai_autoPrioritize', true)) {
                       _runAI();
                     }
                   },
@@ -240,16 +251,14 @@ class _AddTaskScreenState extends State<AddTaskScreen>
                     decoration: BoxDecoration(
                       color: primary.withValues(alpha: 0.08),
                       borderRadius: BorderRadius.circular(12),
-                      border:
-                          Border.all(color: primary.withValues(alpha: 0.2)),
+                      border: Border.all(color: primary.withValues(alpha: 0.2)),
                     ),
                     child: Row(
                       children: [
-                        Icon(Icons.auto_awesome,
-                            size: 16, color: primary),
+                        Icon(Icons.auto_awesome, size: 16, color: primary),
                         const SizedBox(width: 8),
                         Text(_aiSuggestion,
-                            style: GoogleFonts.inter(
+                            style: TextStyle(
                                 color: primary,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 13)),
@@ -287,8 +296,7 @@ class _AddTaskScreenState extends State<AddTaskScreen>
                   decoration: InputDecoration(
                     labelText: 'Notes',
                     hintText: 'Private notes for this task…',
-                    prefixIcon:
-                        Icon(Icons.note_outlined, color: primary),
+                    prefixIcon: Icon(Icons.note_outlined, color: primary),
                     alignLabelWithHint: true,
                   ),
                   maxLines: 2,
@@ -307,12 +315,10 @@ class _AddTaskScreenState extends State<AddTaskScreen>
                         child: ListTile(
                           leading: Icon(Icons.calendar_month,
                               color: primary, size: 20),
-                          title: Text('Date',
-                              style: GoogleFonts.inter(fontSize: 12)),
+                          title: Text('Date', style: TextStyle(fontSize: 12)),
                           subtitle: Text(
-                            DateFormat('MMM dd, yyyy')
-                                .format(_selectedDate),
-                            style: GoogleFonts.inter(
+                            DateFormat('MMM dd, yyyy').format(_selectedDate),
+                            style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 13,
                             ),
@@ -326,13 +332,12 @@ class _AddTaskScreenState extends State<AddTaskScreen>
                           color: Colors.grey.withValues(alpha: 0.2)),
                       Expanded(
                         child: ListTile(
-                          leading: Icon(Icons.access_time,
-                              color: primary, size: 20),
-                          title: Text('Time',
-                              style: GoogleFonts.inter(fontSize: 12)),
+                          leading:
+                              Icon(Icons.access_time, color: primary, size: 20),
+                          title: Text('Time', style: TextStyle(fontSize: 12)),
                           subtitle: Text(
                             _selectedTime.format(context),
-                            style: GoogleFonts.inter(
+                            style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 13,
                             ),
@@ -364,16 +369,13 @@ class _AddTaskScreenState extends State<AddTaskScreen>
                   // ignore: deprecated_member_use
                   value: _category,
                   decoration: InputDecoration(
-                    prefixIcon:
-                        Icon(Icons.category_outlined, color: primary),
+                    prefixIcon: Icon(Icons.category_outlined, color: primary),
                   ),
                   items: _categories
                       .map((c) => DropdownMenuItem(
-                          value: c,
-                          child: Text(c, style: GoogleFonts.inter())))
+                          value: c, child: Text(c, style: TextStyle())))
                       .toList(),
-                  onChanged: (val) =>
-                      setState(() => _category = val!),
+                  onChanged: (val) => setState(() => _category = val!),
                 ),
 
                 const SizedBox(height: 20),
@@ -393,21 +395,30 @@ class _AddTaskScreenState extends State<AddTaskScreen>
                                 color: primary, size: 18),
                             const SizedBox(width: 8),
                             Text('Enable Reminder',
-                                style: GoogleFonts.inter(
-                                    fontWeight: FontWeight.w500)),
+                                style: TextStyle(fontWeight: FontWeight.w500)),
                             const Spacer(),
                             Switch(
                               value: _hasReminder,
-                              onChanged: (val) =>
-                                  setState(() {
-                                    _hasReminder = val;
-                                    if (val && _reminderType == 'none') {
-                                      _reminderType = 'one-time';
-                                    }
-                                  }),
+                              onChanged: (val) => setState(() {
+                                _hasReminder = val;
+                                if (val && _reminderType == 'none') {
+                                  _reminderType = 'one-time';
+                                }
+                              }),
                             ),
                           ],
                         ),
+                        if (_hasReminder)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 4),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                'We’ll remind you 15 minutes before and at the due time.',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ),
+                          ),
                         if (_hasReminder) ...[
                           const Divider(),
                           _sectionLabel(context, 'Repeat'),
@@ -423,21 +434,18 @@ class _AddTaskScreenState extends State<AddTaskScreen>
                                 onTap: () =>
                                     setState(() => _reminderType = type),
                                 child: AnimatedContainer(
-                                  duration:
-                                      const Duration(milliseconds: 150),
+                                  duration: const Duration(milliseconds: 150),
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 12, vertical: 8),
                                   decoration: BoxDecoration(
                                     color: selected
                                         ? primary.withValues(alpha: 0.15)
                                         : Colors.transparent,
-                                    borderRadius:
-                                        BorderRadius.circular(20),
+                                    borderRadius: BorderRadius.circular(20),
                                     border: Border.all(
                                       color: selected
                                           ? primary
-                                          : Colors.grey
-                                              .withValues(alpha: 0.3),
+                                          : Colors.grey.withValues(alpha: 0.3),
                                       width: selected ? 1.5 : 1,
                                     ),
                                   ),
@@ -445,24 +453,20 @@ class _AddTaskScreenState extends State<AddTaskScreen>
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Icon(
-                                        _reminderIcons[type] ??
-                                            Icons.alarm,
+                                        _reminderIcons[type] ?? Icons.alarm,
                                         size: 14,
-                                        color: selected
-                                            ? primary
-                                            : Colors.grey,
+                                        color: selected ? primary : Colors.grey,
                                       ),
                                       const SizedBox(width: 6),
                                       Text(
                                         _reminderLabels[type] ?? type,
-                                        style: GoogleFonts.inter(
+                                        style: TextStyle(
                                           fontSize: 12,
                                           fontWeight: selected
                                               ? FontWeight.bold
                                               : FontWeight.normal,
-                                          color: selected
-                                              ? primary
-                                              : Colors.grey,
+                                          color:
+                                              selected ? primary : Colors.grey,
                                         ),
                                       ),
                                     ],
@@ -500,8 +504,8 @@ class _AddTaskScreenState extends State<AddTaskScreen>
                           : widget.task == null
                               ? 'Create Task'
                               : 'Update Task',
-                      style: GoogleFonts.inter(
-                          fontSize: 16, fontWeight: FontWeight.bold),
+                      style:
+                          TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                     ),
                   ),
                 ),
@@ -553,10 +557,9 @@ class _AddTaskScreenState extends State<AddTaskScreen>
               const SizedBox(height: 4),
               Text(
                 priority,
-                style: GoogleFonts.inter(
+                style: TextStyle(
                   fontSize: 12,
-                  fontWeight:
-                      selected ? FontWeight.bold : FontWeight.normal,
+                  fontWeight: selected ? FontWeight.bold : FontWeight.normal,
                   color: selected ? color : Colors.grey,
                 ),
               ),
@@ -570,7 +573,7 @@ class _AddTaskScreenState extends State<AddTaskScreen>
   Widget _sectionLabel(BuildContext context, String label) {
     return Text(
       label,
-      style: GoogleFonts.inter(
+      style: TextStyle(
         fontWeight: FontWeight.bold,
         fontSize: 13,
         color: Theme.of(context).colorScheme.primary,

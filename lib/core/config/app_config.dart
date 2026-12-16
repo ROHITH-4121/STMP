@@ -7,19 +7,31 @@ import 'package:flutter/foundation.dart';
 class AppConfig {
   AppConfig._(); // prevent instantiation
 
+  /// Optional backend URL override for builds that target another host.
+  /// Example: --dart-define=API_BASE_URL=http://192.168.1.20:8000/api/v1
+  static const String _apiBaseUrlOverride =
+      String.fromEnvironment('API_BASE_URL');
+
   // ── Environment ───────────────────────────────────────────────────────
-  static const String environment = 'development'; // 'development' | 'staging' | 'production'
+  static const String environment =
+      'development'; // 'development' | 'staging' | 'production'
   static bool get isDevelopment => environment == 'development';
   static bool get isProduction => environment == 'production';
 
   // ── API ──────────────────────────────────────────────────────────────
   /// Placeholder Django REST API base URL.
   static String get apiBaseUrl {
+    if (_apiBaseUrlOverride.trim().isNotEmpty) {
+      return _apiBaseUrlOverride.trim().replaceFirst(RegExp(r'/+$'), '');
+    }
     if (kIsWeb) {
       return 'http://localhost:8000/api/v1';
     }
     if (defaultTargetPlatform == TargetPlatform.android) {
-      return 'http://10.0.2.2:8000/api/v1';
+      // Physical Android devices must use the computer's LAN address; their
+      // 127.0.0.1 is the phone itself. Update this address when the PC's IP
+      // changes, or supply API_BASE_URL when building.
+      return 'http://10.129.80.99:8000/api/v1';
     }
     return 'http://localhost:8000/api/v1';
   }
@@ -38,6 +50,10 @@ class AppConfig {
   static const String appVersion = '2.0.0';
   static const String appBuildNumber = '1';
   static const String supportEmail = 'support@smarttaskpro.app';
+
+  /// Google OAuth Web client ID used as the backend token audience.
+  static const String googleServerClientId =
+      '902386080252-c4tiu2panmu257uldar4aks598m636ad.apps.googleusercontent.com';
 
   // ── Feature Flags ─────────────────────────────────────────────────────
   /// When true, API calls return mock data instead of hitting the backend.

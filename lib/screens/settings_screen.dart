@@ -2,8 +2,6 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:hive_flutter/hive_flutter.dart';
 import 'package:image_picker/image_picker.dart';
 import '../providers/theme_provider.dart';
 import '../providers/task_provider.dart';
@@ -11,6 +9,7 @@ import '../providers/auth_provider.dart';
 import '../services/voice_service.dart';
 import '../services/notification_service.dart';
 import '../services/backup_service.dart';
+import '../services/storage_service.dart';
 import '../providers/planner_provider.dart';
 import 'login_screen.dart';
 import 'theme_settings_screen.dart';
@@ -25,22 +24,22 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  final _box = Hive.box('settings');
+  final _storage = StorageService();
 
   bool get _notificationsEnabled =>
-      _box.get('notificationsEnabled', defaultValue: true);
+      _storage.readOrDefault('notificationsEnabled', true);
   bool get _vibrationEnabled =>
-      _box.get('vibrationEnabled', defaultValue: true);
-  int get _snoozeMinutes => _box.get('snoozeMinutes', defaultValue: 10);
-  bool get _autoSchedule => _box.get('ai_autoSchedule', defaultValue: true);
+      _storage.readOrDefault('vibrationEnabled', true);
+  int get _snoozeMinutes => _storage.readOrDefault('snoozeMinutes', 10);
+  bool get _autoSchedule => _storage.readOrDefault('ai_autoSchedule', true);
   bool get _autoPrioritize =>
-      _box.get('ai_autoPrioritize', defaultValue: true);
+      _storage.readOrDefault('ai_autoPrioritize', true);
   bool get _smartNotifications =>
-      _box.get('ai_smartNotifications', defaultValue: true);
+      _storage.readOrDefault('ai_smartNotifications', true);
   String get _aiPersonality =>
-      _box.get('ai_personality', defaultValue: 'Balanced');
+      _storage.readOrDefault('ai_personality', 'Balanced');
   String get _aiSuggestionLevel =>
-      _box.get('ai_suggestionLevel', defaultValue: 'Medium');
+      _storage.readOrDefault('ai_suggestionLevel', 'Medium');
 
   @override
   Widget build(BuildContext context) {
@@ -67,9 +66,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ListTile(
                 leading: _buildAvatar(authProvider, primary),
                 title: Text(authProvider.userName ?? 'User',
-                    style: GoogleFonts.inter(fontWeight: FontWeight.bold)),
+                    style: TextStyle(fontWeight: FontWeight.bold)),
                 subtitle: Text(authProvider.userEmail ?? '',
-                    style: GoogleFonts.inter(fontSize: 12, color: Colors.grey)),
+                    style: TextStyle(fontSize: 12, color: Colors.grey)),
                 trailing: OutlinedButton(
                   onPressed: () => _showEditNameDialog(context, authProvider),
                   style: OutlinedButton.styleFrom(
@@ -77,7 +76,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(20)),
                   ),
-                  child: Text('Edit', style: GoogleFonts.inter(fontSize: 13)),
+                  child: Text('Edit', style: TextStyle(fontSize: 13)),
                 ),
               ),
               const Divider(height: 1),
@@ -189,9 +188,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     themeProvider.isDarkMode ? Icons.dark_mode : Icons.light_mode,
                     color: primary),
                 title: Text('Dark Mode',
-                    style: GoogleFonts.inter(fontWeight: FontWeight.w500)),
+                    style: TextStyle(fontWeight: FontWeight.w500)),
                 subtitle: Text('Toggle light/dark theme',
-                    style: GoogleFonts.inter(fontSize: 12)),
+                    style: TextStyle(fontSize: 12)),
                 value: themeProvider.isDarkMode,
                 onChanged: (_) => themeProvider.toggleTheme(),
                 contentPadding:
@@ -231,7 +230,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     child: Text(
                       VoiceService().isEnabled ? 'ON' : 'OFF',
-                      style: GoogleFonts.inter(
+                      style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
                         color: VoiceService().isEnabled
@@ -252,7 +251,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: 'Vibrate on notifications',
                 value: _vibrationEnabled,
                 onChanged: (val) =>
-                    setState(() => _box.put('vibrationEnabled', val)),
+                    setState(() => _storage.write('vibrationEnabled', val)),
               ),
               const Divider(height: 1),
               _buildDropdownTile(
@@ -263,7 +262,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 items: ['5', '10', '15', '30'],
                 displayItems: ['5 minutes', '10 minutes', '15 minutes', '30 minutes'],
                 onChanged: (val) =>
-                    setState(() => _box.put('snoozeMinutes', int.parse(val!))),
+                    setState(() => _storage.write('snoozeMinutes', int.parse(val!))),
               ),
             ]),
           ),
@@ -282,7 +281,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 value: _aiPersonality,
                 items: ['Motivating', 'Balanced', 'Strict', 'Relaxed', 'Coach'],
                 onChanged: (val) =>
-                    setState(() => _box.put('ai_personality', val)),
+                    setState(() => _storage.write('ai_personality', val)),
               ),
               const Divider(height: 1),
               _buildDropdownTile(
@@ -292,7 +291,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 value: _aiSuggestionLevel,
                 items: ['Low', 'Medium', 'High', 'Maximum'],
                 onChanged: (val) =>
-                    setState(() => _box.put('ai_suggestionLevel', val)),
+                    setState(() => _storage.write('ai_suggestionLevel', val)),
               ),
               const Divider(height: 1),
               _buildSwitchTile(
@@ -302,7 +301,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: 'AI automatically plans your day',
                 value: _autoSchedule,
                 onChanged: (val) =>
-                    setState(() => _box.put('ai_autoSchedule', val)),
+                    setState(() => _storage.write('ai_autoSchedule', val)),
               ),
               const Divider(height: 1),
               _buildSwitchTile(
@@ -312,7 +311,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: 'AI assigns priority based on context',
                 value: _autoPrioritize,
                 onChanged: (val) =>
-                    setState(() => _box.put('ai_autoPrioritize', val)),
+                    setState(() => _storage.write('ai_autoPrioritize', val)),
               ),
               const Divider(height: 1),
               _buildSwitchTile(
@@ -322,7 +321,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: 'Deliver notifications at optimal times',
                 value: _smartNotifications,
                 onChanged: (val) async {
-                  await _box.put('ai_smartNotifications', val);
+                  await _storage.write('ai_smartNotifications', val);
                   if (!context.mounted) return;
                   setState(() {});
                   context.read<PlannerProvider>().refreshNotifications();
@@ -390,9 +389,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   iconColor: Colors.red,
                   onTap: () => _confirmAction(context, 'Reset All Data?',
                       'This will delete all tasks and settings. Cannot be undone.', () async {
+                    final accountEmail = authProvider.userEmail;
                     await taskProvider.clearAllTasks();
-                    await Hive.box('settings').clear();
                     await authProvider.logout();
+                    await _storage.clearCurrentUserData(forUser: accountEmail);
                     if (context.mounted) {
                       Navigator.pushAndRemoveUntil(
                           context,
@@ -499,7 +499,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(width: 8),
           Text(
             title.toUpperCase(),
-            style: GoogleFonts.inter(
+            style: TextStyle(
               color: primary,
               fontWeight: FontWeight.bold,
               fontSize: 12,
@@ -531,9 +531,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: Icon(icon, size: 18, color: iconColor ?? primary),
       ),
       title:
-          Text(label, style: GoogleFonts.inter(fontWeight: FontWeight.w500)),
+          Text(label, style: TextStyle(fontWeight: FontWeight.w500)),
       subtitle: subtitle != null
-          ? Text(subtitle, style: GoogleFonts.inter(fontSize: 12, color: Colors.grey))
+          ? Text(subtitle, style: TextStyle(fontSize: 12, color: Colors.grey))
           : null,
       trailing: trailing ?? const Icon(Icons.arrow_forward_ios, size: 13),
       onTap: onTap,
@@ -559,8 +559,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         child: Icon(icon, size: 18, color: primary),
       ),
-      title: Text(label, style: GoogleFonts.inter(fontWeight: FontWeight.w500)),
-      subtitle: Text(subtitle, style: GoogleFonts.inter(fontSize: 12, color: Colors.grey)),
+      title: Text(label, style: TextStyle(fontWeight: FontWeight.w500)),
+      subtitle: Text(subtitle, style: TextStyle(fontSize: 12, color: Colors.grey)),
       value: value,
       onChanged: onChanged,
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
@@ -586,7 +586,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         child: Icon(icon, size: 18, color: primary),
       ),
-      title: Text(label, style: GoogleFonts.inter(fontWeight: FontWeight.w500)),
+      title: Text(label, style: TextStyle(fontWeight: FontWeight.w500)),
       trailing: DropdownButton<T>(
         value: items.contains(value) ? value : null,
         underline: const SizedBox(),
@@ -598,7 +598,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           return DropdownMenuItem<T>(
             value: e.value,
             child: Text(displayText,
-                style: GoogleFonts.inter(fontSize: 13)),
+                style: TextStyle(fontSize: 13)),
           );
         }).toList(),
         onChanged: onChanged,
@@ -653,7 +653,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text('Edit Name', style: GoogleFonts.inter(fontWeight: FontWeight.bold)),
+        title: Text('Edit Name', style: TextStyle(fontWeight: FontWeight.bold)),
         content: TextField(
           controller: controller,
           decoration: const InputDecoration(
@@ -695,7 +695,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         builder: (ctx, setDialogState) => AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           title: Text('Change Password',
-              style: GoogleFonts.inter(fontWeight: FontWeight.bold)),
+              style: TextStyle(fontWeight: FontWeight.bold)),
           content: Form(
             key: formKey,
             child: Column(
@@ -812,7 +812,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text('Logout', style: GoogleFonts.inter(fontWeight: FontWeight.bold)),
+        title: Text('Logout', style: TextStyle(fontWeight: FontWeight.bold)),
         content: const Text('Are you sure you want to log out?'),
         actions: [
           TextButton(
@@ -844,7 +844,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title:
-            Text(title, style: GoogleFonts.inter(fontWeight: FontWeight.bold)),
+            Text(title, style: TextStyle(fontWeight: FontWeight.bold)),
         content: Text(content),
         actions: [
           TextButton(
@@ -865,7 +865,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void _showSnackbar(BuildContext context, String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message, style: GoogleFonts.inter()),
+        content: Text(message, style: TextStyle()),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
@@ -878,8 +878,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title:
-            Text(title, style: GoogleFonts.inter(fontWeight: FontWeight.bold)),
-        content: Text(content, style: GoogleFonts.inter()),
+            Text(title, style: TextStyle(fontWeight: FontWeight.bold)),
+        content: Text(content, style: TextStyle()),
         actions: [
           ElevatedButton(
               onPressed: () => Navigator.pop(ctx),

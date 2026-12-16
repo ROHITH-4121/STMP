@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'logger.dart';
 import 'app_exception.dart';
 
@@ -41,7 +40,7 @@ class ErrorHandler {
       SnackBar(
         content: Text(
           message,
-          style: GoogleFonts.inter(color: Colors.white),
+          style: TextStyle(color: Colors.white),
         ),
         backgroundColor: isError ? Colors.redAccent : Colors.green,
         behavior: SnackBarBehavior.floating,
@@ -63,8 +62,8 @@ class ErrorHandler {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text(title, style: GoogleFonts.inter(fontWeight: FontWeight.bold)),
-        content: Text(message, style: GoogleFonts.inter()),
+        title: Text(title, style: TextStyle(fontWeight: FontWeight.bold)),
+        content: Text(message, style: TextStyle()),
         actions: [
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx),

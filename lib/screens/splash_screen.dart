@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:hive_flutter/hive_flutter.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'onboarding_screen.dart';
 import 'main_screen.dart';
 import 'login_screen.dart';
@@ -107,7 +106,7 @@ class _SplashScreenState extends State<SplashScreen>
                   const SizedBox(height: 28),
                   Text(
                     'Smart Task Manager Pro',
-                    style: GoogleFonts.inter(
+                    style: TextStyle(
                       color: Colors.white,
                       fontSize: 24,
                       fontWeight: FontWeight.bold,
@@ -117,7 +116,7 @@ class _SplashScreenState extends State<SplashScreen>
                   const SizedBox(height: 8),
                   Text(
                     'AI-Powered Productivity',
-                    style: GoogleFonts.inter(
+                    style: TextStyle(
                       color: Colors.cyanAccent.withValues(alpha: 0.8),
                       fontSize: 14,
                       fontWeight: FontWeight.w500,

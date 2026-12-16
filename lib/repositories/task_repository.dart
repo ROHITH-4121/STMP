@@ -19,6 +19,7 @@ class TaskRepository {
 
   Box<Task>? _userTaskBox;
   String? _currentEmail;
+  int _switchGeneration = 0;
 
   Box<Task> get _box => _userTaskBox ?? Hive.box<Task>(HiveKeys.tasksBox);
 
@@ -26,25 +27,76 @@ class TaskRepository {
 
   /// Switch to the per-user task box for [email].
   Future<void> switchUser(String? email) async {
-    if (_currentEmail == email) return;
-    _currentEmail = email;
+    final trimmedEmail = email?.toLowerCase().trim();
+    final normalizedEmail =
+        trimmedEmail == null || trimmedEmail.isEmpty ? null : trimmedEmail;
+    if (_currentEmail == normalizedEmail &&
+        (normalizedEmail == null || _userTaskBox != null)) {
+      return;
+    }
+    final generation = ++_switchGeneration;
+    _currentEmail = normalizedEmail;
 
-    if (email != null && email.isNotEmpty) {
-      final boxName = HiveKeys.userTaskBox(email);
-      _userTaskBox = await _storage.openBox<Task>(boxName);
+    if (normalizedEmail != null && normalizedEmail.isNotEmpty) {
+      final boxName = HiveKeys.userTaskBox(normalizedEmail);
+      final accountBox = await _storage.openBox<Task>(boxName);
+      if (generation != _switchGeneration) return;
+      _userTaskBox = accountBox;
+      await _migrateLegacyTasksOnce(accountBox);
+      if (generation != _switchGeneration) return;
       AppLogger.info('Switched task box to: $boxName', tag: _tag);
     } else {
       _userTaskBox = null;
     }
   }
 
+  /// Moves pre per-account tasks to one account once, then leaves the legacy
+  /// box out of all other accounts so their data stays private.
+  Future<void> _migrateLegacyTasksOnce(Box<Task> accountBox) async {
+    final settings = Hive.box(HiveKeys.settingsBox);
+    if (settings.get(HiveKeys.legacyTasksMigrated, defaultValue: false) ==
+        true) {
+      return;
+    }
+    final legacyBox = await _storage.openBox<Task>(HiveKeys.tasksBox);
+    if (accountBox.isEmpty && legacyBox.isNotEmpty) {
+      for (final task in legacyBox.values.toList()) {
+        await accountBox.put(task.id, task);
+      }
+      AppLogger.info(
+        'Migrated ${legacyBox.length} legacy tasks into the first account task box.',
+        tag: _tag,
+      );
+    }
+    await settings.put(HiveKeys.legacyTasksMigrated, true);
+  }
+
+  bool _isCurrentBox(Box<Task> box, String? email) =>
+      _currentEmail == email && identical(_box, box);
+
   // ── Queries ───────────────────────────────────────────────────────────
 
-  List<Task> getAll() => _box.values.toList();
+  List<Task> getAll() {
+    // Older sync responses could insert the same task under multiple IDs.
+    // Collapse exact title + due-minute duplicates for display and planning;
+    // tasks with the same title at different times remain separate.
+    final unique = <String, Task>{};
+    for (final task in _box.values) {
+      final title =
+          task.title.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+      final dueMinute = task.dueDate.millisecondsSinceEpoch ~/ 60000;
+      final key = '$title|$dueMinute';
+      final existing = unique[key];
+      if (existing == null || (task.isCompleted && !existing.isCompleted)) {
+        unique[key] = task;
+      }
+    }
+    return unique.values.toList();
+  }
 
-  List<Task> getPending() => _box.values.where((t) => !t.isCompleted).toList();
+  List<Task> getPending() => getAll().where((t) => !t.isCompleted).toList();
 
-  List<Task> getCompleted() => _box.values.where((t) => t.isCompleted).toList();
+  List<Task> getCompleted() => getAll().where((t) => t.isCompleted).toList();
 
   List<Task> getFiltered({String query = '', String priority = 'All'}) {
     var list = getAll();
@@ -82,11 +134,12 @@ class TaskRepository {
     try {
       await _box.put(task.id, task);
       AppLogger.debug('Saved task locally: ${task.id}', tag: _tag);
-      
+
       // Perform background sync to push update to backend
       _triggerBackgroundSync();
     } catch (e, st) {
-      AppLogger.error('Failed to save task ${task.id}', exception: e, stackTrace: st, tag: _tag);
+      AppLogger.error('Failed to save task ${task.id}',
+          exception: e, stackTrace: st, tag: _tag);
       throw TaskException('Failed to save task "${task.title}"', cause: e);
     }
   }
@@ -99,7 +152,8 @@ class TaskRepository {
       // Perform background sync of delete operation
       _triggerBackgroundDelete(taskId);
     } catch (e, st) {
-      AppLogger.error('Failed to delete task $taskId', exception: e, stackTrace: st, tag: _tag);
+      AppLogger.error('Failed to delete task $taskId',
+          exception: e, stackTrace: st, tag: _tag);
       throw TaskException('Failed to delete task', cause: e);
     }
   }
@@ -128,16 +182,39 @@ class TaskRepository {
 
   /// Bidirectional sync: uploads local tasks and pulls the master list from Django.
   Future<void> syncWithBackend() async {
+    final email = _currentEmail;
+    final box = _box;
+    final localTasks = box.values.map((task) => task.toJson()).toList();
+    AppLogger.info('Syncing ${localTasks.length} tasks with Django backend...',
+        tag: _tag);
+
+    // Push local edits first. An empty local box must not be sent as a bulk
+    // write because the account may have data saved on another device.
+    if (localTasks.isNotEmpty) {
+      try {
+        final acknowledged = await _apiClient.bulkSyncTasks(localTasks);
+        if (!_isCurrentBox(box, email)) return;
+        await mergeFromJsonList(acknowledged, targetBox: box);
+      } catch (e) {
+        AppLogger.warning('Could not upload local tasks before pull: $e',
+            tag: _tag);
+      }
+    }
+
+    if (!_isCurrentBox(box, email)) return;
+
+    // Always pull after the push, including on a fresh install where the
+    // account-specific local box starts empty.
     try {
-      final localTasks = exportToJsonList();
-      AppLogger.info('Syncing ${localTasks.length} tasks with Django backend...', tag: _tag);
-      final remoteTasks = await _apiClient.bulkSyncTasks(localTasks);
-      // Treat the response as updates. A temporarily empty or partial backend
-      // response must never erase the device's only copy of locally saved tasks.
-      await mergeFromJsonList(remoteTasks);
-      AppLogger.info('Successfully synced tasks. Master list has ${remoteTasks.length} tasks.', tag: _tag);
+      final remoteTasks = await _apiClient.getTasks();
+      if (!_isCurrentBox(box, email)) return;
+      await mergeFromJsonList(remoteTasks, targetBox: box);
+      AppLogger.info('Synced ${box.length} account tasks with Django.',
+          tag: _tag);
     } catch (e) {
-      AppLogger.warning('Failed to sync tasks with backend: $e. Using offline data.', tag: _tag);
+      AppLogger.warning(
+          'Failed to sync tasks with backend: $e. Using offline data.',
+          tag: _tag);
     }
   }
 
@@ -149,7 +226,9 @@ class TaskRepository {
 
   void _triggerBackgroundDelete(String id) {
     _apiClient.deleteTask(id).catchError((e) {
-      AppLogger.warning('Background single task delete failed: $e. Retrying via bulk sync.', tag: _tag);
+      AppLogger.warning(
+          'Background single task delete failed: $e. Retrying via bulk sync.',
+          tag: _tag);
       syncWithBackend();
     });
   }
@@ -165,11 +244,15 @@ class TaskRepository {
   List<Map<String, dynamic>> exportToJsonList() =>
       _box.values.map((t) => t.toJson()).toList();
 
-  Future<void> mergeFromJsonList(List<dynamic> list) async {
+  Future<void> mergeFromJsonList(
+    List<dynamic> list, {
+    Box<Task>? targetBox,
+  }) async {
+    final destination = targetBox ?? _box;
     for (final item in list) {
       if (item is! Map) continue;
       final task = Task.fromJson(Map<String, dynamic>.from(item));
-      if (task.id.isNotEmpty) await _box.put(task.id, task);
+      if (task.id.isNotEmpty) await destination.put(task.id, task);
     }
   }
 
@@ -182,53 +265,19 @@ class TaskRepository {
     AppLogger.info('Imported ${list.length} tasks', tag: _tag);
   }
 
-  // ── Sample tasks (first-ever use) ─────────────────────────────────────
-
-  Future<void> maybeAddSampleTasks(String? email) async {
-    final sampleKey = HiveKeys.sampleTasksAdded(email ?? 'default');
-    final alreadyAdded = _storage.readOrDefault<bool>(sampleKey, false);
-    if (alreadyAdded || _box.isNotEmpty) {
-      await _storage.write(sampleKey, true);
-      return;
+  /// Remove demo tasks that older versions seeded into every account.
+  /// IDs are scoped by the backend to the authenticated user.
+  Future<void> removeSampleTasks() async {
+    const sampleIds = ['sample_1', 'sample_2', 'sample_3'];
+    final localIds = sampleIds.where(_box.containsKey).toList();
+    if (localIds.isNotEmpty) {
+      await _box.deleteAll(localIds);
     }
-
-    final now = DateTime.now();
-    final samples = [
-      Task(
-        id: AppConstants.sampleTask1Id,
-        title: 'AI Project Submission',
-        priority: AppConstants.priorityHigh,
-        dueDate: now.add(const Duration(days: 2, hours: 3)),
-        category: AppConstants.categoryStudy,
-        createdAt: now,
-        notes: 'Complete the final report and submit.',
-        hasReminder: true,
-        reminderType: AppConstants.reminderOneTime,
-      ),
-      Task(
-        id: AppConstants.sampleTask2Id,
-        title: 'Machine Learning Exam',
-        priority: AppConstants.priorityHigh,
-        dueDate: now.add(const Duration(days: 3, hours: 4)),
-        category: AppConstants.categoryStudy,
-        createdAt: now,
-      ),
-      Task(
-        id: AppConstants.sampleTask3Id,
-        title: 'Morning Workout',
-        priority: AppConstants.priorityMedium,
-        dueDate: now.add(const Duration(days: 1, hours: 7)),
-        category: AppConstants.categoryPersonal,
-        createdAt: now,
-        reminderType: AppConstants.reminderDaily,
-        hasReminder: true,
-      ),
-    ];
-
-    for (final task in samples) {
-      await _box.put(task.id, task);
+    try {
+      await _apiClient.bulkDeleteTasks(sampleIds);
+    } catch (e) {
+      AppLogger.warning('Could not remove legacy demo tasks from backend: $e',
+          tag: _tag);
     }
-    await _storage.write(sampleKey, true);
-    AppLogger.info('Sample tasks added for ${email ?? "default"}', tag: _tag);
   }
 }
