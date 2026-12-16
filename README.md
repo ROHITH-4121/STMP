@@ -5,6 +5,7 @@ Smart Task Manager Pro is a Flutter task and productivity app for Android, web, 
 ## Project status
 
 - Flutter unit and widget tests run on every push and pull request.
+- Django backend tests run in the same GitHub Actions checks.
 - Each CI run publishes a downloadable HTML test report in its GitHub Actions artifacts for 30 days.
 - A GitHub Pages deployment can be started from Actions after the production API URL and Pages settings are configured.
 - Pushing a version tag such as `v2.0.0` builds an Android preview APK and creates a GitHub prerelease with a SHA-256 checksum.
@@ -14,7 +15,7 @@ Smart Task Manager Pro is a Flutter task and productivity app for Android, web, 
 
 - Flutter stable and the Dart SDK version supported by `pubspec.yaml`.
 - Android Studio and Android SDK for Android builds, or the platform tools for the desktop target you plan to run.
-- A reachable Django API server for account authentication, password recovery, Google sign-in exchange, and cloud synchronization. The backend is maintained separately from this Flutter repository.
+- A reachable Django API server for account authentication, password recovery, Google sign-in exchange, and cloud synchronization. Backend source and preview hosting configuration are in `backend/` and `render.yaml`.
 
 ## Run locally
 
@@ -41,10 +42,23 @@ The API must be running and configured to allow the app's origin. Do not put pas
 
 1. In the repository settings, open **Pages** and select **GitHub Actions** as the build and deployment source.
 2. In **Settings → Secrets and variables → Actions → Variables**, add `API_BASE_URL` with the public HTTPS Django API URL, including `/api/v1` (for example, `https://api.example.com/api/v1`). Do not use `localhost` or a private LAN address.
-3. Configure the backend to allow the Pages origin (`https://rohith-4121.github.io`) in its CORS settings and to accept the deployed web client's Google OAuth origin if Google sign-in is enabled.
+3. The Render blueprint sets the Pages origin (`https://rohith-4121.github.io`) in backend CORS. If Google sign-in is enabled, add that same origin to the Web OAuth client's authorized JavaScript origins in Google Cloud Console.
 4. Run **Deploy Flutter Web** from the Actions tab. The deployment appears under the `github-pages` environment and is published at `https://rohith-4121.github.io/STMP/`.
 
 The deployment workflow intentionally stops if `API_BASE_URL` is missing or is not HTTPS. A public web app cannot call the development API at `localhost` or `10.x.x.x`.
+
+## Deploy the preview API
+
+The Django API source is in `backend/`. The `render.yaml` blueprint creates a free Render web service; use Neon Free for PostgreSQL because Render's free PostgreSQL databases expire after 30 days. Neon free projects have usage and storage limits, and the compute sleeps when idle.
+
+[Create the preview API from this repository in Render](https://dashboard.render.com/blueprint/new?repo=https://github.com/ROHITH-4121/STMP)
+
+1. Create a Neon Postgres project, copy its pooled connection string, and keep it private.
+2. In Render, choose **New → Blueprint**, connect this repository, and select `render.yaml`. Provide the Neon connection string as `DATABASE_URL`, your SMTP mailbox and app password as `EMAIL_HOST_USER` and `EMAIL_HOST_PASSWORD`, and your sender address as `DEFAULT_FROM_EMAIL` when prompted. These values are stored by Render and are not committed to Git.
+3. Wait for the first Render deploy to finish. Copy the HTTPS service URL shown in Render and verify its `/api/schema/` endpoint.
+4. Add `<Render HTTPS service URL>/api/v1` as the `API_BASE_URL` Actions repository variable, then run **Deploy Flutter Web**. The generated Pages app uses the deployed API.
+
+Free hosting is for preview use: Render may sleep after inactivity and Neon can suspend compute at its free quotas. Do not treat this setup as a production service or the only backup of user data.
 
 ## Test and analyze
 
