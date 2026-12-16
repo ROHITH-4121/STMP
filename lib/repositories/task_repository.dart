@@ -61,7 +61,9 @@ class TaskRepository {
     final legacyBox = await _storage.openBox<Task>(HiveKeys.tasksBox);
     if (accountBox.isEmpty && legacyBox.isNotEmpty) {
       for (final task in legacyBox.values.toList()) {
-        await accountBox.put(task.id, task);
+        // HiveObject instances can belong to only one box; copy the model
+        // before placing the legacy record in the account-specific box.
+        await accountBox.put(task.id, task.copyWith());
       }
       AppLogger.info(
         'Migrated ${legacyBox.length} legacy tasks into the first account task box.',
