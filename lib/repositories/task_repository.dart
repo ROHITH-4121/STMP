@@ -84,10 +84,7 @@ class TaskRepository {
     // tasks with the same title at different times remain separate.
     final unique = <String, Task>{};
     for (final task in _box.values) {
-      final title =
-          task.title.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
-      final dueMinute = task.dueDate.millisecondsSinceEpoch ~/ 60000;
-      final key = '$title|$dueMinute';
+      final key = _duplicateKey(task);
       final existing = unique[key];
       if (existing == null || (task.isCompleted && !existing.isCompleted)) {
         unique[key] = task;
@@ -186,7 +183,9 @@ class TaskRepository {
   Future<void> syncWithBackend() async {
     final email = _currentEmail;
     final box = _box;
-    final localTasks = box.values.map((task) => task.toJson()).toList();
+    await _compactDuplicates(box);
+    if (!_isCurrentBox(box, email)) return;
+    final localTasks = getAll().map((task) => task.toJson()).toList();
     AppLogger.info('Syncing ${localTasks.length} tasks with Django backend...',
         tag: _tag);
 
@@ -244,7 +243,7 @@ class TaskRepository {
   // ── Export / Import (for BackupService) ───────────────────────────────
 
   List<Map<String, dynamic>> exportToJsonList() =>
-      _box.values.map((t) => t.toJson()).toList();
+      getAll().map((task) => task.toJson()).toList();
 
   Future<void> mergeFromJsonList(
     List<dynamic> list, {
@@ -254,17 +253,62 @@ class TaskRepository {
     for (final item in list) {
       if (item is! Map) continue;
       final task = Task.fromJson(Map<String, dynamic>.from(item));
-      if (task.id.isNotEmpty) await destination.put(task.id, task);
+      if (task.id.isEmpty) continue;
+
+      Task? duplicate;
+      for (final existing in destination.values) {
+        if (_duplicateKey(existing) == _duplicateKey(task)) {
+          duplicate = existing;
+          break;
+        }
+      }
+
+      if (duplicate == null || duplicate.id == task.id) {
+        await destination.put(task.id, task);
+      } else if (task.isCompleted && !duplicate.isCompleted) {
+        await destination.put(duplicate.id, task.copyWith(id: duplicate.id));
+      }
     }
   }
 
   Future<void> importFromJsonList(List<dynamic> list) async {
     await _box.clear();
-    for (final item in list) {
-      final task = Task.fromJson(Map<String, dynamic>.from(item));
-      if (task.id.isNotEmpty) await _box.put(task.id, task);
-    }
+    await mergeFromJsonList(list, targetBox: _box);
     AppLogger.info('Imported ${list.length} tasks', tag: _tag);
+  }
+
+  String _duplicateKey(Task task) {
+    final title =
+        task.title.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    final due = task.dueDate;
+    final dueMinute = "${due.year.toString().padLeft(4, '0')}-"
+        "${due.month.toString().padLeft(2, '0')}-"
+        "${due.day.toString().padLeft(2, '0')}T"
+        "${due.hour.toString().padLeft(2, '0')}:"
+        "${due.minute.toString().padLeft(2, '0')}";
+    // Compare the wall-clock value shown by the app. Django may return a
+    // timezone-aware value while the local Hive copy is timezone-naive.
+    return '$title|$dueMinute';
+  }
+
+  Future<void> _compactDuplicates(Box<Task> box) async {
+    final unique = <String, Task>{};
+    final duplicateIds = <dynamic>[];
+    for (final task in box.values) {
+      final key = _duplicateKey(task);
+      final existing = unique[key];
+      if (existing == null) {
+        unique[key] = task;
+      } else if (task.isCompleted && !existing.isCompleted) {
+        duplicateIds.add(existing.id);
+        unique[key] = task;
+      } else {
+        duplicateIds.add(task.id);
+      }
+    }
+    if (duplicateIds.isNotEmpty) {
+      await box.deleteAll(duplicateIds);
+    }
   }
 
   /// Remove demo tasks that older versions seeded into every account.

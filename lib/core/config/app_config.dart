@@ -25,13 +25,16 @@ class AppConfig {
       return _apiBaseUrlOverride.trim().replaceFirst(RegExp(r'/+$'), '');
     }
     if (kIsWeb) {
-      return 'http://localhost:8000/api/v1';
+      // In development, target the same LAN host as the Android app. Django
+      // may be bound to the Wi-Fi interface instead of 127.0.0.1, and both
+      // clients must use the same API/database for account task sync.
+      return 'http://10.87.19.99:8000/api/v1';
     }
     if (defaultTargetPlatform == TargetPlatform.android) {
       // Physical Android devices must use the computer's LAN address; their
       // 127.0.0.1 is the phone itself. Update this address when the PC's IP
       // changes, or supply API_BASE_URL when building.
-      return 'http://10.129.80.99:8000/api/v1';
+      return 'http://10.87.19.99:8000/api/v1';
     }
     return 'http://localhost:8000/api/v1';
   }

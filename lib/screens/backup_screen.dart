@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:provider/provider.dart';
 import '../services/backup_service.dart';
 import '../providers/task_provider.dart';
@@ -50,7 +51,10 @@ class _BackupScreenState extends State<BackupScreen> {
     final path = await _backup.exportTasksAsCsv(tasks);
     if (mounted) {
       if (path != null) {
-        _showSnackBar('✅ Tasks exported to:\n$path', Colors.green);
+        _showSnackBar(
+          kIsWeb ? '✅ CSV downloaded: $path' : '✅ Tasks exported to:\n$path',
+          Colors.green,
+        );
       } else {
         _showSnackBar('❌ Export failed.', Colors.red);
       }
@@ -85,9 +89,9 @@ class _BackupScreenState extends State<BackupScreen> {
     return await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            title: Text(title,
-                style: TextStyle(fontWeight: FontWeight.bold)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: Text(title, style: TextStyle(fontWeight: FontWeight.bold)),
             content: Text(content, style: TextStyle()),
             actions: [
               TextButton(
@@ -241,8 +245,8 @@ class _BackupScreenState extends State<BackupScreen> {
                             style: TextStyle(
                                 fontSize: 12, fontWeight: FontWeight.w500),
                             overflow: TextOverflow.ellipsis),
-                        subtitle: Text('$sizeKb KB',
-                            style: TextStyle(fontSize: 11)),
+                        subtitle:
+                            Text('$sizeKb KB', style: TextStyle(fontSize: 11)),
                         trailing: TextButton(
                           onPressed: _isRestoring
                               ? null
@@ -251,7 +255,8 @@ class _BackupScreenState extends State<BackupScreen> {
                               ? const SizedBox(
                                   width: 16,
                                   height: 16,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                  child:
+                                      CircularProgressIndicator(strokeWidth: 2),
                                 )
                               : Text('Restore',
                                   style: TextStyle(
@@ -302,7 +307,10 @@ class _BackupScreenState extends State<BackupScreen> {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [primary.withValues(alpha: 0.8), primary.withValues(alpha: 0.5)],
+          colors: [
+            primary.withValues(alpha: 0.8),
+            primary.withValues(alpha: 0.5)
+          ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -323,11 +331,9 @@ class _BackupScreenState extends State<BackupScreen> {
                         fontSize: 16)),
                 const SizedBox(height: 4),
                 Text('Last: ${_backup.lastBackupTime}',
-                    style: TextStyle(
-                        color: Colors.white70, fontSize: 12)),
+                    style: TextStyle(color: Colors.white70, fontSize: 12)),
                 Text('Size: ${_backup.lastBackupSize}',
-                    style: TextStyle(
-                        color: Colors.white70, fontSize: 12)),
+                    style: TextStyle(color: Colors.white70, fontSize: 12)),
               ],
             ),
           ),
@@ -345,11 +351,12 @@ class _BackupScreenState extends State<BackupScreen> {
       ),
       child: Column(
         children: [
-          Icon(Icons.history, size: 48, color: Colors.grey.withValues(alpha: 0.4)),
+          Icon(Icons.history,
+              size: 48, color: Colors.grey.withValues(alpha: 0.4)),
           const SizedBox(height: 12),
           Text('No backups yet',
-              style: TextStyle(
-                  fontWeight: FontWeight.bold, color: Colors.grey)),
+              style:
+                  TextStyle(fontWeight: FontWeight.bold, color: Colors.grey)),
           const SizedBox(height: 4),
           Text('Tap "Backup Now" to create your first backup.',
               style: TextStyle(fontSize: 12, color: Colors.grey),

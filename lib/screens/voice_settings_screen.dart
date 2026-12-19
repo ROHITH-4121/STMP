@@ -30,10 +30,8 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
 
   Future<void> _testVoice() async {
     setState(() => _isTesting = true);
-    await _voice.setRate(_rate);
-    await _voice.setPitch(_pitch);
-    await _voice.setVolume(_volume);
-    await _voice.setGender(_gender);
+    // Slider and gender changes are persisted when selected. Speak immediately
+    // from this tap so browser speech APIs retain the user's activation.
     await _voice.testVoice();
     if (mounted) setState(() => _isTesting = false);
   }
@@ -111,7 +109,8 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
                             color: primary.withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(10),
                           ),
-                          child: Icon(Icons.person_outline, color: primary, size: 20),
+                          child: Icon(Icons.person_outline,
+                              color: primary, size: 20),
                         ),
                         const SizedBox(width: 12),
                         Text('Voice Gender',
@@ -211,7 +210,8 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
                           color: theme.colorScheme.primary,
                         )),
                     const SizedBox(height: 12),
-                    ..._samplePhrases.map((phrase) => _samplePhraseTile(phrase, primary)),
+                    ..._samplePhrases
+                        .map((phrase) => _samplePhraseTile(phrase, primary)),
                   ],
                 ),
               ),
@@ -276,9 +276,8 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
-            color: selected
-                ? primary.withValues(alpha: 0.15)
-                : Colors.transparent,
+            color:
+                selected ? primary.withValues(alpha: 0.15) : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: selected ? primary : Colors.grey.withValues(alpha: 0.3),
@@ -287,15 +286,13 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
           ),
           child: Column(
             children: [
-              Icon(icon,
-                  color: selected ? primary : Colors.grey, size: 22),
+              Icon(icon, color: selected ? primary : Colors.grey, size: 22),
               const SizedBox(height: 4),
               Text(
                 label,
                 style: TextStyle(
                   fontSize: 11,
-                  fontWeight:
-                      selected ? FontWeight.bold : FontWeight.normal,
+                  fontWeight: selected ? FontWeight.bold : FontWeight.normal,
                   color: selected ? primary : Colors.grey,
                 ),
               ),
@@ -325,12 +322,10 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
             Icon(icon, size: 18, color: primary),
             const SizedBox(width: 10),
             Text(label,
-                style: TextStyle(
-                    fontWeight: FontWeight.w500, fontSize: 14)),
+                style: TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
             const Spacer(),
             Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
                 color: primary.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(8),

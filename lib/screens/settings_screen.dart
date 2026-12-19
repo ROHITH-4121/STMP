@@ -32,8 +32,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _storage.readOrDefault('vibrationEnabled', true);
   int get _snoozeMinutes => _storage.readOrDefault('snoozeMinutes', 10);
   bool get _autoSchedule => _storage.readOrDefault('ai_autoSchedule', true);
-  bool get _autoPrioritize =>
-      _storage.readOrDefault('ai_autoPrioritize', true);
+  bool get _autoPrioritize => _storage.readOrDefault('ai_autoPrioritize', true);
   bool get _smartNotifications =>
       _storage.readOrDefault('ai_smartNotifications', true);
   String get _aiPersonality =>
@@ -72,7 +71,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 trailing: OutlinedButton(
                   onPressed: () => _showEditNameDialog(context, authProvider),
                   style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(20)),
                   ),
@@ -109,9 +109,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 icon: Icons.language,
                 label: 'Language',
                 value: authProvider.language,
-                items: ['English', 'Spanish', 'French', 'German', 'Hindi', 'Arabic'],
-                onChanged: (val) =>
-                    authProvider.updateProfile(language: val),
+                items: [
+                  'English',
+                  'Spanish',
+                  'French',
+                  'German',
+                  'Hindi',
+                  'Arabic'
+                ],
+                onChanged: (val) => authProvider.updateProfile(language: val),
               ),
               const Divider(height: 1),
               _buildDropdownTile(
@@ -121,8 +127,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 value: authProvider.timeFormat,
                 items: ['12', '24'],
                 displayItems: ['12-Hour (AM/PM)', '24-Hour'],
-                onChanged: (val) =>
-                    authProvider.updateProfile(timeFormat: val),
+                onChanged: (val) => authProvider.updateProfile(timeFormat: val),
               ),
               const Divider(height: 1),
               _buildDropdownTile(
@@ -131,8 +136,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 label: 'Date Format',
                 value: authProvider.dateFormat,
                 items: ['MM/dd/yyyy', 'dd/MM/yyyy', 'yyyy-MM-dd'],
-                onChanged: (val) =>
-                    authProvider.updateProfile(dateFormat: val),
+                onChanged: (val) => authProvider.updateProfile(dateFormat: val),
               ),
               const Divider(height: 1),
               _buildDropdownTile(
@@ -160,8 +164,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   'Asia/Dubai',
                   'Australia/Sydney',
                 ],
-                onChanged: (val) =>
-                    authProvider.updateProfile(timezone: val),
+                onChanged: (val) => authProvider.updateProfile(timezone: val),
               ),
             ]),
           ),
@@ -185,7 +188,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const Divider(height: 1),
               SwitchListTile(
                 secondary: Icon(
-                    themeProvider.isDarkMode ? Icons.dark_mode : Icons.light_mode,
+                    themeProvider.isDarkMode
+                        ? Icons.dark_mode
+                        : Icons.light_mode,
                     color: primary),
                 title: Text('Dark Mode',
                     style: TextStyle(fontWeight: FontWeight.w500)),
@@ -202,7 +207,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           // ─────────────────────────────────────────────────────────────
           // NOTIFICATIONS
           // ─────────────────────────────────────────────────────────────
-          _sectionHeader(context, 'Notifications', Icons.notifications_outlined),
+          _sectionHeader(
+              context, 'Notifications', Icons.notifications_outlined),
           Card(
             margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Column(children: [
@@ -210,7 +216,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 context,
                 icon: Icons.notifications_active_outlined,
                 label: 'Enable Notifications',
-                subtitle: 'Push notifications for reminders',
+                subtitle: kIsWeb
+                    ? 'Browser alerts while this tab is open'
+                    : 'Local reminders 15 minutes before and at the due time',
                 value: _notificationsEnabled,
                 onChanged: _setNotificationsEnabled,
               ),
@@ -260,9 +268,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 label: 'Snooze Duration',
                 value: _snoozeMinutes.toString(),
                 items: ['5', '10', '15', '30'],
-                displayItems: ['5 minutes', '10 minutes', '15 minutes', '30 minutes'],
-                onChanged: (val) =>
-                    setState(() => _storage.write('snoozeMinutes', int.parse(val!))),
+                displayItems: [
+                  '5 minutes',
+                  '10 minutes',
+                  '15 minutes',
+                  '30 minutes'
+                ],
+                onChanged: (val) => setState(
+                    () => _storage.write('snoozeMinutes', int.parse(val!))),
               ),
             ]),
           ),
@@ -346,77 +359,88 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _buildTile(context,
                   icon: Icons.file_upload_outlined,
                   label: 'Export Tasks',
-                  subtitle: 'Save tasks as CSV file',
-                  onTap: () async {
-                    final tp = Provider.of<TaskProvider>(context, listen: false);
-                    final path = await BackupService()
-                        .exportTasksAsCsv(tp.exportToMapList());
-                    if (context.mounted && path != null) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Exported to: $path'),
-                          behavior: SnackBarBehavior.floating,
-                        ),
-                      );
-                    }
-                  }),
+                  subtitle: 'Save tasks as CSV file', onTap: () async {
+                final tp = Provider.of<TaskProvider>(context, listen: false);
+                final path = await BackupService()
+                    .exportTasksAsCsv(tp.exportToMapList());
+                if (context.mounted && path != null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(kIsWeb
+                          ? 'CSV downloaded: $path'
+                          : 'Exported to: $path'),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                } else if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('CSV export failed. Please try again.'),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                }
+              }),
               const Divider(height: 1),
               _buildTile(context,
                   icon: Icons.delete_sweep_outlined,
                   label: 'Clear Completed Tasks',
                   iconColor: Colors.orange,
                   onTap: () => _confirmAction(context, 'Clear Completed Tasks?',
-                      'This will permanently delete all completed tasks.', () {
-                    for (var task in taskProvider.completedTasks) {
-                      taskProvider.deleteTask(task);
-                    }
-                  })),
+                          'This will permanently delete all completed tasks.',
+                          () {
+                        for (var task in taskProvider.completedTasks) {
+                          taskProvider.deleteTask(task);
+                        }
+                      })),
               const Divider(height: 1),
               _buildTile(context,
                   icon: Icons.cached,
                   label: 'Clear Cache',
                   subtitle: 'Clear cached images',
-                  iconColor: Colors.orange,
-                  onTap: () {
-                    PaintingBinding.instance.imageCache.clear();
-                    PaintingBinding.instance.imageCache.clearLiveImages();
-                    _showSnackbar(context, '✅ Cached images cleared.');
-                  }),
+                  iconColor: Colors.orange, onTap: () {
+                PaintingBinding.instance.imageCache.clear();
+                PaintingBinding.instance.imageCache.clearLiveImages();
+                _showSnackbar(context, '✅ Cached images cleared.');
+              }),
               const Divider(height: 1),
               _buildTile(context,
                   icon: Icons.restore_outlined,
                   label: 'Reset App Data',
                   iconColor: Colors.red,
                   onTap: () => _confirmAction(context, 'Reset All Data?',
-                      'This will delete all tasks and settings. Cannot be undone.', () async {
-                    final accountEmail = authProvider.userEmail;
-                    await taskProvider.clearAllTasks();
-                    await authProvider.logout();
-                    await _storage.clearCurrentUserData(forUser: accountEmail);
-                    if (context.mounted) {
-                      Navigator.pushAndRemoveUntil(
-                          context,
-                          MaterialPageRoute(
-                              builder: (_) => const LoginScreen()),
-                          (_) => false);
-                    }
-                  })),
+                          'This will delete all tasks and settings. Cannot be undone.',
+                          () async {
+                        final accountEmail = authProvider.userEmail;
+                        await taskProvider.clearAllTasks();
+                        await authProvider.logout();
+                        await _storage.clearCurrentUserData(
+                            forUser: accountEmail);
+                        if (context.mounted) {
+                          Navigator.pushAndRemoveUntil(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) => const LoginScreen()),
+                              (_) => false);
+                        }
+                      })),
               const Divider(height: 1),
               _buildTile(context,
                   icon: Icons.person_off_outlined,
                   label: 'Delete Account',
                   iconColor: Colors.red,
                   onTap: () => _confirmAction(context, 'Delete Account?',
-                      'Your account will be permanently deleted.', () async {
-                    await authProvider.deleteAccount();
-                    if (context.mounted) {
-                      Navigator.pushAndRemoveUntil(
-                          context,
-                          MaterialPageRoute(
-                              builder: (_) => const LoginScreen()),
-                          (_) => false);
-                    }
-                  })),
+                          'Your account will be permanently deleted.',
+                          () async {
+                        await authProvider.deleteAccount();
+                        if (context.mounted) {
+                          Navigator.pushAndRemoveUntil(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) => const LoginScreen()),
+                              (_) => false);
+                        }
+                      })),
             ]),
           ),
 
@@ -439,9 +463,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _buildTile(context,
                   icon: Icons.article_outlined,
                   label: 'Terms & Conditions',
-                  onTap: () =>
-                      _showInfoDialog(context, 'Terms & Conditions',
-                          'By using Smart Task Manager Pro, you agree to use the app responsibly. All data is stored locally on your device.')),
+                  onTap: () => _showInfoDialog(context, 'Terms & Conditions',
+                      'By using Smart Task Manager Pro, you agree to use the app responsibly. All data is stored locally on your device.')),
               const Divider(height: 1),
               _buildTile(context,
                   icon: Icons.privacy_tip_outlined,
@@ -530,8 +553,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         child: Icon(icon, size: 18, color: iconColor ?? primary),
       ),
-      title:
-          Text(label, style: TextStyle(fontWeight: FontWeight.w500)),
+      title: Text(label, style: TextStyle(fontWeight: FontWeight.w500)),
       subtitle: subtitle != null
           ? Text(subtitle, style: TextStyle(fontSize: 12, color: Colors.grey))
           : null,
@@ -560,7 +582,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: Icon(icon, size: 18, color: primary),
       ),
       title: Text(label, style: TextStyle(fontWeight: FontWeight.w500)),
-      subtitle: Text(subtitle, style: TextStyle(fontSize: 12, color: Colors.grey)),
+      subtitle:
+          Text(subtitle, style: TextStyle(fontSize: 12, color: Colors.grey)),
       value: value,
       onChanged: onChanged,
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
@@ -592,13 +615,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
         underline: const SizedBox(),
         isDense: true,
         items: items.asMap().entries.map((e) {
-          final displayText = displayItems != null && e.key < displayItems.length
-              ? displayItems[e.key]
-              : e.value.toString();
+          final displayText =
+              displayItems != null && e.key < displayItems.length
+                  ? displayItems[e.key]
+                  : e.value.toString();
           return DropdownMenuItem<T>(
             value: e.value,
-            child: Text(displayText,
-                style: TextStyle(fontSize: 13)),
+            child: Text(displayText, style: TextStyle(fontSize: 13)),
           );
         }).toList(),
         onChanged: onChanged,
@@ -693,7 +716,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           title: Text('Change Password',
               style: TextStyle(fontWeight: FontWeight.bold)),
           content: Form(
@@ -715,8 +739,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   decoration: const InputDecoration(
                       labelText: 'Current Password',
                       prefixIcon: Icon(Icons.lock_open_outlined)),
-                  validator: (v) =>
-                      (v == null || v.isEmpty) ? 'Enter current password' : null,
+                  validator: (v) => (v == null || v.isEmpty)
+                      ? 'Enter current password'
+                      : null,
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
@@ -736,9 +761,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   decoration: const InputDecoration(
                       labelText: 'Confirm Password',
                       prefixIcon: Icon(Icons.lock_reset_outlined)),
-                  validator: (v) => v != newPassCtrl.text
-                      ? 'Passwords do not match'
-                      : null,
+                  validator: (v) =>
+                      v != newPassCtrl.text ? 'Passwords do not match' : null,
                 ),
               ],
             ),
@@ -773,7 +797,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         setDialogState(() {
                           isSubmitting = false;
                           errorMsg = e.toString().replaceFirst(
-                              RegExp(r'^ApiException\[[^\]]+\]\s*(HTTP\s*\d+:\s*)?'),
+                              RegExp(
+                                  r'^ApiException\[[^\]]+\]\s*(HTTP\s*\d+:\s*)?'),
                               '');
                         });
                       }
@@ -798,7 +823,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _pickProfilePicture(
       BuildContext context, AuthProvider auth) async {
     final picker = ImagePicker();
-    final image = await picker.pickImage(source: ImageSource.gallery, imageQuality: 70);
+    final image =
+        await picker.pickImage(source: ImageSource.gallery, imageQuality: 70);
     if (image != null) {
       await auth.updateProfile(profilePicturePath: image.path);
       if (context.mounted) {
@@ -821,7 +847,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('LOGOUT',
-                style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+                style:
+                    TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -843,8 +870,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title:
-            Text(title, style: TextStyle(fontWeight: FontWeight.bold)),
+        title: Text(title, style: TextStyle(fontWeight: FontWeight.bold)),
         content: Text(content),
         actions: [
           TextButton(
@@ -853,8 +879,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('CONFIRM',
-                style: TextStyle(
-                    color: Colors.red, fontWeight: FontWeight.bold)),
+                style:
+                    TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -877,13 +903,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title:
-            Text(title, style: TextStyle(fontWeight: FontWeight.bold)),
+        title: Text(title, style: TextStyle(fontWeight: FontWeight.bold)),
         content: Text(content, style: TextStyle()),
         actions: [
           ElevatedButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Close')),
+              onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
         ],
       ),
     );

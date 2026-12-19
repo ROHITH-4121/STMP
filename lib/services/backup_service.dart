@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:intl/intl.dart';
+import 'csv_file_saver_stub.dart'
+    if (dart.library.html) 'csv_file_saver_web.dart' as csv_saver;
 import '../core/constants/hive_keys.dart';
 import '../models/task_model.dart';
 import 'storage_service.dart';
@@ -19,8 +21,7 @@ class BackupService {
   static const String _lastBackupSizeKey = 'lastBackupSize';
   static const String _autoBackupKey = 'autoBackupEnabled';
 
-  bool get autoBackupEnabled =>
-      _storage.readOrDefault(_autoBackupKey, false);
+  bool get autoBackupEnabled => _storage.readOrDefault(_autoBackupKey, false);
 
   String get lastBackupTime {
     final raw = _storage.read<String>(_lastBackupKey);
@@ -67,7 +68,8 @@ class BackupService {
       if (Hive.isBoxOpen(boxName)) return Hive.box<Task>(boxName);
       return Hive.openBox<Task>(boxName);
     }
-    if (Hive.isBoxOpen(HiveKeys.tasksBox)) return Hive.box<Task>(HiveKeys.tasksBox);
+    if (Hive.isBoxOpen(HiveKeys.tasksBox))
+      return Hive.box<Task>(HiveKeys.tasksBox);
     return Hive.openBox<Task>(HiveKeys.tasksBox);
   }
 
@@ -172,7 +174,8 @@ class BackupService {
       final dir = await _getBackupDirectory();
       final files = dir
           .listSync()
-          .where((f) => f.path.endsWith('.json') && f.path.contains('stm_backup'))
+          .where(
+              (f) => f.path.endsWith('.json') && f.path.contains('stm_backup'))
           .toList();
       files.sort((a, b) => b.path.compareTo(a.path)); // newest first
       return files;
@@ -223,11 +226,11 @@ class BackupService {
         buffer.write('\r\n');
       }
 
-      final dir = await _getBackupDirectory();
       final timestamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
-      final file = File('${dir.path}/stm_tasks_$timestamp.csv');
-      await file.writeAsString(buffer.toString(), encoding: utf8, flush: true);
-      return file.path;
+      return await csv_saver.saveCsvFile(
+        buffer.toString(),
+        'stm_tasks_$timestamp.csv',
+      );
     } catch (e) {
       debugPrint('[BackupService] CSV export error: $e');
       return null;

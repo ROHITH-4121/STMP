@@ -2,6 +2,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'storage_service.dart';
+import 'browser_notification_stub.dart'
+    if (dart.library.html) 'browser_notification_web.dart' as browser_voice;
 
 /// Singleton voice service wrapping flutter_tts.
 /// Reads settings from Hive 'settings' box on every speak call
@@ -15,8 +17,7 @@ class VoiceService {
   VoiceService._internal();
 
   // flutter_tts doesn't work on Windows/Linux/macOS desktop
-  final bool _isSupported = !kIsWeb &&
-      (Platform.isAndroid || Platform.isIOS);
+  final bool _isSupported = !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
   final FlutterTts _tts = FlutterTts();
   bool _initialized = false;
@@ -78,17 +79,46 @@ class VoiceService {
 
       // Try to set voice gender if supported
       final voices = await _tts.getVoices as List?;
-      if (voices != null && voices.isNotEmpty && gender != 'system') {
+      if (voices != null && voices.isNotEmpty) {
+        Map<String, String>? selectedVoice;
         for (final v in voices) {
+          if (v is! Map) continue;
           final name = (v['name'] ?? '').toString().toLowerCase();
-          if (gender == 'female' && (name.contains('female') || name.contains('woman') || name.contains('zira') || name.contains('samantha'))) {
-            await _tts.setVoice({'name': v['name'], 'locale': v['locale'] ?? 'en-US'});
-            break;
-          } else if (gender == 'male' && (name.contains('male') || name.contains('man') || name.contains('david') || name.contains('alex'))) {
-            await _tts.setVoice({'name': v['name'], 'locale': v['locale'] ?? 'en-US'});
+          final metadataGender = (v['gender'] ?? '').toString().toLowerCase();
+          final femaleName = name.contains('female') ||
+              name.contains('woman') ||
+              name.contains('zira') ||
+              name.contains('samantha') ||
+              name.contains('aria') ||
+              name.contains('jenny') ||
+              name.contains('libby') ||
+              name.contains('susan');
+          // "female" contains the substring "male", so explicitly exclude it.
+          final maleName =
+              (name.contains('male') && !name.contains('female')) ||
+                  name.contains('david') ||
+                  name.contains('alex') ||
+                  name.contains('guy') ||
+                  name.contains('mark') ||
+                  name.contains('ryan') ||
+                  name.contains('george') ||
+                  name.contains('daniel');
+          final matchesGender = gender == 'female'
+              ? metadataGender == 'female' || femaleName
+              : gender == 'male'
+                  ? metadataGender == 'male' || maleName
+                  : false;
+          if (matchesGender) {
+            final voiceName = v['name']?.toString();
+            if (voiceName == null || voiceName.isEmpty) continue;
+            selectedVoice = {
+              'name': voiceName,
+              'locale': v['locale']?.toString() ?? 'en-US',
+            };
             break;
           }
         }
+        if (selectedVoice != null) await _tts.setVoice(selectedVoice);
       }
     } catch (e) {
       debugPrint('[VoiceService] ApplySettings error: $e');
@@ -97,9 +127,19 @@ class VoiceService {
 
   // ── Speak ──────────────────────────────────────────────────────────────
   Future<void> speak(String text) async {
-    if (!_isSupported) return;
     if (!isEnabled) return;
     if (text.isEmpty) return;
+    if (kIsWeb) {
+      await browser_voice.speakBrowserNotification(
+        text,
+        rate: rate * 2,
+        pitch: pitch,
+        volume: volume,
+        gender: gender,
+      );
+      return;
+    }
+    if (!_isSupported) return;
     try {
       await init();
       await _applySettings();

@@ -23,6 +23,10 @@ class CategorySerializer(serializers.ModelSerializer):
 
 
 class TaskSerializer(serializers.ModelSerializer):
+    # Clients generate stable UUIDs locally. Keep those IDs during bulk sync so
+    # an upload followed by a pull updates the same task instead of creating a
+    # second server-side copy under a new UUID.
+    id = serializers.UUIDField(required=False)
     dueDate = serializers.DateTimeField(source='due_date')
     isCompleted = serializers.BooleanField(source='is_completed', required=False, default=False)
     createdAt = serializers.DateTimeField(source='created_at', read_only=True)

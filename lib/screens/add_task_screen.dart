@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -8,6 +9,7 @@ import '../providers/task_provider.dart';
 import '../providers/planner_provider.dart';
 import '../helpers/ai_helper.dart';
 import '../services/storage_service.dart';
+import '../services/notification_service.dart';
 
 class AddTaskScreen extends StatefulWidget {
   final Task? task;
@@ -145,6 +147,7 @@ class _AddTaskScreenState extends State<AddTaskScreen>
       setState(() => _isSaving = true);
 
       try {
+        String? saveMessage;
         final finalDateTime = DateTime(
           _selectedDate.year,
           _selectedDate.month,
@@ -171,16 +174,43 @@ class _AddTaskScreenState extends State<AddTaskScreen>
         final plannerProvider = context.read<PlannerProvider>();
         await Future.delayed(const Duration(milliseconds: 200));
 
+        bool remindersScheduled;
         if (widget.task == null) {
-          await provider.addTask(task);
+          remindersScheduled = await provider.addTask(task);
         } else {
-          await provider.updateTask(task);
+          remindersScheduled = await provider.updateTask(task);
+        }
+        if (!remindersScheduled && task.hasReminder && mounted) {
+          saveMessage =
+              'Task saved, but its reminder could not be scheduled. Check that notifications are allowed for Smart Task Manager in your device or browser settings.';
+        } else if (task.hasReminder && mounted) {
+          final reminderTimes = NotificationService.reminderTimes(
+            task.dueDate,
+            DateTime.now(),
+          );
+          final message = reminderTimes.isEmpty
+              ? 'Task saved. Its due time has passed, so no reminder was scheduled.'
+              : 'Reminder scheduled for ${reminderTimes.map((time) => DateFormat('h:mm a').format(time)).join(' and ')}${kIsWeb ? '. Keep this browser tab open.' : '.'}';
+          saveMessage = message;
         }
         if (StorageService().readOrDefault('ai_autoSchedule', true) &&
             plannerProvider.isOnboarded) {
           unawaited(plannerProvider.generateSchedule(provider.tasks));
         }
-        if (mounted) Navigator.pop(context);
+        if (mounted) {
+          final messenger = ScaffoldMessenger.of(context);
+          Navigator.pop(context);
+          if (saveMessage != null) {
+            messenger
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                SnackBar(
+                  content: Text(saveMessage),
+                  duration: const Duration(seconds: 8),
+                ),
+              );
+          }
+        }
       } finally {
         if (mounted) setState(() => _isSaving = false);
       }

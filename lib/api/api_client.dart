@@ -48,27 +48,32 @@ class ApiClient {
               const Duration(milliseconds: AppConfig.receiveTimeoutMs),
             );
       } else if (method == 'POST') {
-        response = await http.post(uri, headers: headers, body: bodyStr).timeout(
-              const Duration(milliseconds: AppConfig.receiveTimeoutMs),
-            );
+        response =
+            await http.post(uri, headers: headers, body: bodyStr).timeout(
+                  const Duration(milliseconds: AppConfig.receiveTimeoutMs),
+                );
       } else if (method == 'PUT') {
         response = await http.put(uri, headers: headers, body: bodyStr).timeout(
               const Duration(milliseconds: AppConfig.receiveTimeoutMs),
             );
       } else if (method == 'PATCH') {
-        response = await http.patch(uri, headers: headers, body: bodyStr).timeout(
-              const Duration(milliseconds: AppConfig.receiveTimeoutMs),
-            );
+        response =
+            await http.patch(uri, headers: headers, body: bodyStr).timeout(
+                  const Duration(milliseconds: AppConfig.receiveTimeoutMs),
+                );
       } else if (method == 'DELETE') {
         response = await http.delete(uri, headers: headers).timeout(
               const Duration(milliseconds: AppConfig.receiveTimeoutMs),
             );
       } else {
-        throw ApiException('Unsupported HTTP method: $method', code: 'UNSUPPORTED_METHOD');
+        throw ApiException('Unsupported HTTP method: $method',
+            code: 'UNSUPPORTED_METHOD');
       }
     } catch (e) {
-      AppLogger.error('HTTP request failed: $method $urlStr', exception: e, tag: _tag);
-      throw ApiException('Network request failed: $e', cause: e, code: 'NETWORK_FAILURE');
+      AppLogger.error('HTTP request failed: $method $urlStr',
+          exception: e, tag: _tag);
+      throw ApiException('Network request failed: $e',
+          cause: e, code: 'NETWORK_FAILURE');
     }
 
     AppLogger.info('Response Code: ${response.statusCode}', tag: _tag);
@@ -91,13 +96,16 @@ class ApiClient {
         AppLogger.info('Attempting token refresh...', tag: _tag);
         final refreshSucceeded = await _tryTokenRefresh(refresh);
         if (refreshSucceeded) {
-          AppLogger.info('Token refresh succeeded. Retrying original request...', tag: _tag);
+          AppLogger.info(
+              'Token refresh succeeded. Retrying original request...',
+              tag: _tag);
           return _sendRequest(method, path, body: body, isRetry: true);
         }
       }
     }
 
-    ResponseParser.ensureSuccess(response.statusCode, body: parsedBody is Map<String, dynamic> ? parsedBody : null);
+    ResponseParser.ensureSuccess(response.statusCode,
+        body: parsedBody is Map<String, dynamic> ? parsedBody : null);
     return parsedBody;
   }
 
@@ -106,16 +114,23 @@ class ApiClient {
     try {
       final urlStr = ApiEndpoints.url(ApiEndpoints.refreshToken);
       final uri = Uri.parse(urlStr);
-      final response = await http.post(
-        uri,
-        headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
-        body: jsonEncode({'refresh': refresh}),
-      ).timeout(const Duration(milliseconds: AppConfig.connectTimeoutMs));
+      final response = await http
+          .post(
+            uri,
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            },
+            body: jsonEncode({'refresh': refresh}),
+          )
+          .timeout(const Duration(milliseconds: AppConfig.connectTimeoutMs));
 
       if (response.statusCode == 200) {
         final Map<String, dynamic> data = jsonDecode(response.body);
-        final String? newAccess = data['data']?['tokens']?['access'] ?? data['access'];
-        final String? newRefresh = data['data']?['tokens']?['refresh'] ?? data['refresh'] ?? refresh;
+        final String? newAccess =
+            data['data']?['tokens']?['access'] ?? data['access'];
+        final String? newRefresh =
+            data['data']?['tokens']?['refresh'] ?? data['refresh'] ?? refresh;
         if (newAccess != null) {
           await _authInterceptor.setTokens(newAccess, newRefresh ?? refresh);
           return true;
@@ -136,7 +151,7 @@ class ApiClient {
       'email': email,
       'password': password,
     });
-    
+
     final Map<String, dynamic> data = ResponseParser.parseJsonObject(response);
     final String? access = data['data']?['tokens']?['access'];
     final String? refresh = data['data']?['tokens']?['refresh'];
@@ -239,21 +254,71 @@ class ApiClient {
   // ── Tasks & Categories ────────────────────────────────────────────────
 
   Future<List<Map<String, dynamic>>> getTasks() async {
-    final response = await _sendRequest('GET', ApiEndpoints.tasks);
-    if (response is Map && response.containsKey('data')) {
-      return ResponseParser.parseJsonList(response['data']);
+    final tasks = <Map<String, dynamic>>[];
+    final baseUri = Uri.parse(AppConfig.apiBaseUrl);
+    var requestPath = ApiEndpoints.tasks;
+    var pageCount = 0;
+
+    while (true) {
+      final response = await _sendRequest('GET', requestPath);
+      if (response is! Map) {
+        tasks.addAll(ResponseParser.parseJsonList(response));
+        return tasks;
+      }
+
+      // Handle the standard API envelope as well as Django REST Framework's
+      // paginated shape ({count, next, previous, results}).
+      final data = response['data'];
+      if (data is List) {
+        tasks.addAll(ResponseParser.parseJsonList(data));
+        return tasks;
+      }
+      final results = response['results'];
+      if (results is! List) {
+        tasks.addAll(ResponseParser.parseJsonList(response));
+        return tasks;
+      }
+      tasks.addAll(ResponseParser.parseJsonList(results));
+
+      final next = response['next']?.toString();
+      if (next == null || next.isEmpty) return tasks;
+      if (++pageCount >= 100) {
+        throw ApiException(
+          'Task list pagination exceeded the 100-page safety limit.',
+          code: 'PAGINATION_LIMIT',
+        );
+      }
+
+      final nextUri = baseUri.resolve(next);
+      if (nextUri.scheme != baseUri.scheme ||
+          nextUri.host != baseUri.host ||
+          nextUri.port != baseUri.port) {
+        throw ApiException(
+          'The task API returned a pagination link to a different server.',
+          code: 'INVALID_PAGINATION_LINK',
+        );
+      }
+      var relativePath = nextUri.path;
+      final basePath = baseUri.path.replaceFirst(RegExp(r'/+$'), '');
+      if (basePath.isNotEmpty && relativePath.startsWith('$basePath/')) {
+        relativePath = relativePath.substring(basePath.length);
+      }
+      requestPath =
+          '$relativePath${nextUri.hasQuery ? '?${nextUri.query}' : ''}';
     }
-    return ResponseParser.parseJsonList(response);
   }
 
   Future<Map<String, dynamic>> createTask(Map<String, dynamic> taskJson) async {
-    final response = await _sendRequest('POST', ApiEndpoints.tasks, body: taskJson);
+    final response =
+        await _sendRequest('POST', ApiEndpoints.tasks, body: taskJson);
     final data = ResponseParser.parseJsonObject(response);
     return data['data'] ?? data;
   }
 
-  Future<Map<String, dynamic>> updateTask(String id, Map<String, dynamic> taskJson) async {
-    final response = await _sendRequest('PATCH', ApiEndpoints.taskDetail(id), body: taskJson);
+  Future<Map<String, dynamic>> updateTask(
+      String id, Map<String, dynamic> taskJson) async {
+    final response = await _sendRequest('PATCH', ApiEndpoints.taskDetail(id),
+        body: taskJson);
     final data = ResponseParser.parseJsonObject(response);
     return data['data'] ?? data;
   }
@@ -262,7 +327,8 @@ class ApiClient {
     await _sendRequest('DELETE', ApiEndpoints.taskDetail(id));
   }
 
-  Future<List<Map<String, dynamic>>> bulkSyncTasks(List<Map<String, dynamic>> tasksList) async {
+  Future<List<Map<String, dynamic>>> bulkSyncTasks(
+      List<Map<String, dynamic>> tasksList) async {
     final response = await _sendRequest('POST', ApiEndpoints.tasksBulk, body: {
       'tasks': tasksList,
     });
@@ -286,8 +352,10 @@ class ApiClient {
     return ResponseParser.parseJsonList(response);
   }
 
-  Future<Map<String, dynamic>> createCategory(Map<String, dynamic> categoryJson) async {
-    final response = await _sendRequest('POST', '/categories/', body: categoryJson);
+  Future<Map<String, dynamic>> createCategory(
+      Map<String, dynamic> categoryJson) async {
+    final response =
+        await _sendRequest('POST', '/categories/', body: categoryJson);
     final data = ResponseParser.parseJsonObject(response);
     return data['data'] ?? data;
   }
@@ -304,21 +372,26 @@ class ApiClient {
     return data['data'] ?? data;
   }
 
-  Future<Map<String, dynamic>> updatePlannerSettings(Map<String, dynamic> settingsJson) async {
-    final response = await _sendRequest('PATCH', ApiEndpoints.plannerSettings, body: settingsJson);
+  Future<Map<String, dynamic>> updatePlannerSettings(
+      Map<String, dynamic> settingsJson) async {
+    final response = await _sendRequest('PATCH', ApiEndpoints.plannerSettings,
+        body: settingsJson);
     final data = ResponseParser.parseJsonObject(response);
     return data['data'] ?? data;
   }
 
-  Future<Map<String, dynamic>> generateSchedule(Map<String, dynamic> settingsJson) async {
-    final response = await _sendRequest('POST', ApiEndpoints.generateSchedule, body: settingsJson);
+  Future<Map<String, dynamic>> generateSchedule(
+      Map<String, dynamic> settingsJson) async {
+    final response = await _sendRequest('POST', ApiEndpoints.generateSchedule,
+        body: settingsJson);
     final data = ResponseParser.parseJsonObject(response);
     return data;
   }
 
   Future<Map<String, dynamic>> regenerateSchedule({String? date}) async {
     final body = date != null ? {'date': date} : <String, dynamic>{};
-    final response = await _sendRequest('POST', ApiEndpoints.regenerateSchedule, body: body);
+    final response =
+        await _sendRequest('POST', ApiEndpoints.regenerateSchedule, body: body);
     final data = ResponseParser.parseJsonObject(response);
     return data;
   }
@@ -329,7 +402,8 @@ class ApiClient {
     return data['data'] ?? data;
   }
 
-  Future<void> updateInsightScore(int productivityScore, int tasksCompleted) async {
+  Future<void> updateInsightScore(
+      int productivityScore, int tasksCompleted) async {
     await _sendRequest('PATCH', ApiEndpoints.plannerInsights, body: {
       'productivityScore': productivityScore,
       'tasksCompleted': tasksCompleted,
@@ -344,8 +418,10 @@ class ApiClient {
     return ResponseParser.parseJsonList(response);
   }
 
-  Future<Map<String, dynamic>> updateScheduleEntry(String id, Map<String, dynamic> entryJson) async {
-    final response = await _sendRequest('PATCH', ApiEndpoints.scheduleEntry(id), body: entryJson);
+  Future<Map<String, dynamic>> updateScheduleEntry(
+      String id, Map<String, dynamic> entryJson) async {
+    final response = await _sendRequest('PATCH', ApiEndpoints.scheduleEntry(id),
+        body: entryJson);
     final data = ResponseParser.parseJsonObject(response);
     return data['data'] ?? data;
   }
@@ -360,14 +436,17 @@ class ApiClient {
     return ResponseParser.parseJsonList(response);
   }
 
-  Future<Map<String, dynamic>> createHabit(Map<String, dynamic> habitJson) async {
+  Future<Map<String, dynamic>> createHabit(
+      Map<String, dynamic> habitJson) async {
     final response = await _sendRequest('POST', '/habits/', body: habitJson);
     final data = ResponseParser.parseJsonObject(response);
     return data['data'] ?? data;
   }
 
-  Future<Map<String, dynamic>> updateHabit(String id, Map<String, dynamic> habitJson) async {
-    final response = await _sendRequest('PATCH', '/habits/$id/', body: habitJson);
+  Future<Map<String, dynamic>> updateHabit(
+      String id, Map<String, dynamic> habitJson) async {
+    final response =
+        await _sendRequest('PATCH', '/habits/$id/', body: habitJson);
     final data = ResponseParser.parseJsonObject(response);
     return data['data'] ?? data;
   }
@@ -385,7 +464,8 @@ class ApiClient {
   }
 
   Future<Map<String, dynamic>> updateProfile(Map<String, dynamic> data) async {
-    final response = await _sendRequest('PATCH', ApiEndpoints.profile, body: data);
+    final response =
+        await _sendRequest('PATCH', ApiEndpoints.profile, body: data);
     final responseData = ResponseParser.parseJsonObject(response);
     return responseData['data'] ?? responseData;
   }
@@ -407,7 +487,8 @@ class ApiClient {
             const Duration(milliseconds: AppConfig.receiveTimeoutMs),
           );
     } catch (e) {
-      throw ApiException('Profile picture upload failed: $e', cause: e, code: 'NETWORK_FAILURE');
+      throw ApiException('Profile picture upload failed: $e',
+          cause: e, code: 'NETWORK_FAILURE');
     }
 
     final response = await http.Response.fromStream(streamed);
@@ -421,7 +502,9 @@ class ApiClient {
 
     if (response.statusCode == 401) {
       final refresh = _authInterceptor.refreshToken;
-      if (refresh != null && refresh.isNotEmpty && await _tryTokenRefresh(refresh)) {
+      if (refresh != null &&
+          refresh.isNotEmpty &&
+          await _tryTokenRefresh(refresh)) {
         return uploadProfilePicture(filePath);
       }
     }
@@ -434,8 +517,10 @@ class ApiClient {
     return avatarUrl;
   }
 
-  Future<Map<String, dynamic>> syncSettings(Map<String, dynamic> settings) async {
-    final response = await _sendRequest('PATCH', ApiEndpoints.appSettings, body: settings);
+  Future<Map<String, dynamic>> syncSettings(
+      Map<String, dynamic> settings) async {
+    final response =
+        await _sendRequest('PATCH', ApiEndpoints.appSettings, body: settings);
     final data = ResponseParser.parseJsonObject(response);
     return data['data'] ?? data;
   }
@@ -450,7 +535,8 @@ class ApiClient {
     return ResponseParser.parseJsonList(response);
   }
 
-  Future<void> registerFcmToken(String token, String deviceId, String platform) async {
+  Future<void> registerFcmToken(
+      String token, String deviceId, String platform) async {
     await _sendRequest('POST', ApiEndpoints.fcmToken, body: {
       'token': token,
       'deviceId': deviceId,

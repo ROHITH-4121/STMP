@@ -11,7 +11,7 @@ import 'browser_notification_stub.dart'
     if (dart.library.html) 'browser_notification_web.dart';
 import 'voice_service.dart';
 
-class NotificationService {
+class NotificationService with WidgetsBindingObserver {
   static final NotificationService _notificationService =
       NotificationService._internal();
 
@@ -26,12 +26,18 @@ class NotificationService {
 
   final Map<int, Timer> _webTimers = {};
   final Map<int, Timer> _foregroundVoiceTimers = {};
+  final Map<int, String> _pendingVoiceOnResume = {};
   bool _permissionCheckAttempted = false;
+  bool _lifecycleObserverAdded = false;
 
   bool get notificationsEnabled => _preferences.notificationsEnabled;
 
   Future<void> init() async {
     tz.initializeTimeZones();
+    if (!_lifecycleObserverAdded) {
+      WidgetsBinding.instance.addObserver(this);
+      _lifecycleObserverAdded = true;
+    }
     if (!_isAndroidSupported) {
       if (kIsWeb) return;
       if (!Platform.isIOS) return;
@@ -81,8 +87,10 @@ class NotificationService {
               AndroidFlutterLocalNotificationsPlugin>();
       final notificationsGranted =
           await android?.requestNotificationsPermission();
-      final alarmsGranted = await android?.requestExactAlarmsPermission();
-      granted = notificationsGranted != false && alarmsGranted != false;
+      // Exact-alarm access is optional. Scheduling falls back to inexact mode
+      // below, which lets reminders work without sending users to system
+      // special-access settings.
+      granted = notificationsGranted != false;
     }
     if (!kIsWeb && Platform.isIOS) {
       final ios =
@@ -117,31 +125,38 @@ class NotificationService {
     return 1000 + hash;
   }
 
-  Future<void> syncTaskReminder(Task task) async {
+  /// Reminder instants for a one-time task: fifteen minutes before and due time.
+  /// A reminder whose time has already passed is omitted.
+  static List<DateTime> reminderTimes(DateTime dueTime, DateTime now) {
+    if (!dueTime.isAfter(now)) return const [];
+    final before = dueTime.subtract(const Duration(minutes: 15));
+    return [if (before.isAfter(now)) before, dueTime];
+  }
+
+  Future<bool> syncTaskReminder(Task task) async {
     final id = taskNotificationId(task.id);
     await cancelTaskReminders(task.id);
-    if (!notificationsEnabled ||
-        !task.hasReminder ||
-        task.reminderType == 'none' ||
-        !task.dueDate.isAfter(DateTime.now())) {
-      return;
+    if (!task.hasReminder || task.reminderType == 'none' || task.isCompleted) {
+      return true;
     }
-    final beforeId = id + 1;
-    final beforeTime = task.dueDate.subtract(const Duration(minutes: 15));
-    if (beforeTime.isAfter(DateTime.now())) {
-      await scheduleNotification(
-        beforeId,
-        'Task coming up',
-        "Your task '${task.title}' is due in 15 minutes.",
-        beforeTime,
-      );
+    final times = reminderTimes(task.dueDate, DateTime.now());
+    if (times.isEmpty) return true;
+    if (!notificationsEnabled) return false;
+
+    var scheduled = true;
+    for (final time in times) {
+      final isDueTime = time == task.dueDate;
+      scheduled = await scheduleNotification(
+            isDueTime ? id : id + 1,
+            isDueTime ? 'Task due now' : 'Task coming up',
+            isDueTime
+                ? "Your task '${task.title}' is due now."
+                : "Your task '${task.title}' is due in 15 minutes.",
+            time,
+          ) &&
+          scheduled;
     }
-    await scheduleNotification(
-      id,
-      'Task due now',
-      "Your task '${task.title}' is due now.",
-      task.dueDate,
-    );
+    return scheduled;
   }
 
   Future<void> cancelTaskReminders(String taskId) async {
@@ -177,48 +192,71 @@ class NotificationService {
   }
 
   // ── Scheduled notification without voice (legacy) ─────────────────────
-  Future<void> scheduleNotification(
+  Future<bool> scheduleNotification(
       int id, String title, String body, DateTime scheduledDate) async {
-    if (!notificationsEnabled) return;
-    if (scheduledDate.isBefore(DateTime.now())) return;
+    if (!notificationsEnabled || scheduledDate.isBefore(DateTime.now())) {
+      return false;
+    }
     if (kIsWeb) {
       _webTimers.remove(id)?.cancel();
       final delay = scheduledDate.difference(DateTime.now());
       _webTimers[id] = Timer(delay, () async {
         await showInstantNotification(title, body);
-        if (kIsWeb) {
-          await speakBrowserNotification(body);
-        } else {
+        if (WidgetsBinding.instance.lifecycleState ==
+            AppLifecycleState.resumed) {
           await VoiceService().speak(body);
+        } else {
+          _pendingVoiceOnResume[id] = body;
         }
         _webTimers.remove(id);
       });
-      return;
+      return true;
     }
-    if (!_isAndroidSupported && !Platform.isIOS) return;
+    if (!_isAndroidSupported && !Platform.isIOS) return false;
     try {
-      await flutterLocalNotificationsPlugin.zonedSchedule(
-        id,
-        title,
-        body,
-        tz.TZDateTime.from(scheduledDate, tz.local),
-        NotificationDetails(
-          android: AndroidNotificationDetails(
-            'scheduled_task_channel_id',
-            'Scheduled Task Notifications',
-            channelDescription: 'Scheduled notifications for tasks',
-            importance: Importance.high,
-            priority: Priority.high,
-            enableVibration: _preferences.vibrationEnabled,
-            playSound: true,
-          ),
-          iOS: const DarwinNotificationDetails(presentSound: true),
+      final notificationDetails = NotificationDetails(
+        android: AndroidNotificationDetails(
+          'scheduled_task_channel_id',
+          'Scheduled Task Notifications',
+          channelDescription: 'Scheduled notifications for tasks',
+          importance: Importance.high,
+          priority: Priority.high,
+          enableVibration: _preferences.vibrationEnabled,
+          playSound: true,
         ),
-        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        uiLocalNotificationDateInterpretation:
-            UILocalNotificationDateInterpretation.absoluteTime,
-        payload: body,
+        iOS: const DarwinNotificationDetails(presentSound: true),
       );
+      final scheduledAt = tz.TZDateTime.from(scheduledDate, tz.local);
+      try {
+        await flutterLocalNotificationsPlugin.zonedSchedule(
+          id,
+          title,
+          body,
+          scheduledAt,
+          notificationDetails,
+          androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+          uiLocalNotificationDateInterpretation:
+              UILocalNotificationDateInterpretation.absoluteTime,
+          payload: body,
+        );
+      } catch (exactAlarmError) {
+        // Android 12+ can deny exact alarms independently of notification
+        // permission. Keep reminders usable with the OS-managed inexact mode.
+        debugPrint(
+          '[NotificationService] Exact alarm unavailable; trying inexact mode: $exactAlarmError',
+        );
+        await flutterLocalNotificationsPlugin.zonedSchedule(
+          id,
+          title,
+          body,
+          scheduledAt,
+          notificationDetails,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          uiLocalNotificationDateInterpretation:
+              UILocalNotificationDateInterpretation.absoluteTime,
+          payload: body,
+        );
+      }
       // Native scheduled notifications still alert when the app is backgrounded
       // or closed. TTS cannot run from a normal notification callback, so also
       // speak at the scheduled time while the app is actively in the foreground.
@@ -230,11 +268,31 @@ class NotificationService {
           if (WidgetsBinding.instance.lifecycleState ==
               AppLifecycleState.resumed) {
             await VoiceService().speak(body);
+          } else {
+            _pendingVoiceOnResume[id] = body;
           }
         },
       );
+      return true;
     } catch (e) {
       debugPrint('[NotificationService] scheduleNotification failed: $e');
+      return false;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || _pendingVoiceOnResume.isEmpty) {
+      return;
+    }
+    final pending = List<String>.from(_pendingVoiceOnResume.values);
+    _pendingVoiceOnResume.clear();
+    for (final body in pending) {
+      if (kIsWeb) {
+        unawaited(VoiceService().speak(body));
+      } else {
+        unawaited(VoiceService().speak(body));
+      }
     }
   }
 
@@ -257,6 +315,7 @@ class NotificationService {
   Future<void> cancelNotification(int id) async {
     _webTimers.remove(id)?.cancel();
     _foregroundVoiceTimers.remove(id)?.cancel();
+    _pendingVoiceOnResume.remove(id);
     if (!_isAndroidSupported && (kIsWeb || !Platform.isIOS)) return;
     try {
       await flutterLocalNotificationsPlugin.cancel(id);
@@ -274,6 +333,7 @@ class NotificationService {
       timer.cancel();
     }
     _foregroundVoiceTimers.clear();
+    _pendingVoiceOnResume.clear();
     if (!_isAndroidSupported && (kIsWeb || !Platform.isIOS)) return;
     try {
       await flutterLocalNotificationsPlugin.cancelAll();

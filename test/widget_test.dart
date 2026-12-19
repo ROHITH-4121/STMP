@@ -210,5 +210,29 @@ void main() {
       await repository.switchUser('bob@example.com');
       expect(repository.getAll().map((task) => task.id), ['bob-task']);
     });
+
+    test('task sync collapses copies with the same displayed due minute',
+        () async {
+      final repository = TaskRepository();
+      await repository.switchUser('duplicate@example.com');
+
+      await repository.importFromJsonList([
+        Task(
+          id: 'client-copy',
+          title: 'Repeated after sync',
+          createdAt: DateTime(2026, 12, 19),
+          dueDate: DateTime(2026, 12, 20, 12, 59),
+        ).toJson(),
+        Task(
+          id: 'server-copy',
+          title: 'Repeated after sync',
+          createdAt: DateTime(2026, 12, 19),
+          dueDate: DateTime.utc(2026, 12, 20, 12, 59),
+        ).toJson(),
+      ]);
+
+      expect(repository.getAll(), hasLength(1));
+      expect(repository.exportToJsonList(), hasLength(1));
+    });
   });
 }

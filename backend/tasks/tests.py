@@ -82,6 +82,16 @@ class TaskTests(APITestCase):
         response = self.client.post(self.bulk_tasks_url, bulk_data, format='json')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(Task.objects.filter(user=self.user).count(), 2)
+        returned_ids = {task['id'] for task in response.data['data']}
+        self.assertSetEqual(returned_ids, {task_id_1, task_id_2})
+
+        # Re-uploading a local snapshot must update those UUIDs in place rather
+        # than creating new server IDs for the same tasks.
+        repeated_response = self.client.post(
+            self.bulk_tasks_url, bulk_data, format='json'
+        )
+        self.assertEqual(repeated_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(Task.objects.filter(user=self.user).count(), 2)
 
     def test_create_category(self):
         response = self.client.post(self.categories_url, {'name': 'Personal', 'iconName': 'person', 'colorHex': '#FF5722'}, format='json')

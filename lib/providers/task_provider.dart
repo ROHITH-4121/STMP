@@ -8,14 +8,33 @@ import '../services/notification_service.dart';
 /// Task State Management Provider.
 ///
 /// Keeps UI reactive while delegating persistence and filtering logic to [TaskRepository].
-class TaskProvider extends ChangeNotifier {
+class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
   final TaskRepository _repository = TaskRepository();
   String? _currentUserEmail;
   bool _hasInitializedUser = false;
   int _userGeneration = 0;
   bool _isLoadingUserData = false;
+  bool _syncInProgress = false;
+  bool _syncAgain = false;
 
-  TaskProvider();
+  TaskProvider() {
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        _currentUserEmail != null &&
+        !_isLoadingUserData) {
+      unawaited(syncTasks());
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
 
   Future<void> updateUser(String? email) async {
     final normalizedEmail = email?.toLowerCase().trim();
@@ -62,30 +81,34 @@ class TaskProvider extends ChangeNotifier {
       _isLoadingUserData ? [] : _repository.getCompleted();
 
   // ── CRUD operations ───────────────────────────────────────────────────
-  Future<void> addTask(Task task) async {
+  Future<bool> addTask(Task task) async {
     if (_repository.isDuplicate(task.title)) {
       debugPrint('[TaskProvider] Duplicate task prevented: ${task.title}');
-      return;
+      return true;
     }
     await _repository.save(task);
     if (task.hasReminder && NotificationService().notificationsEnabled) {
       await NotificationService().ensureReminderPermissions();
     }
-    await NotificationService().syncTaskReminder(task);
+    final remindersScheduled =
+        await NotificationService().syncTaskReminder(task);
     NotificationService().showInstantNotification(
       'Task Added ✓',
       'Your task "${task.title}" has been created successfully.',
     );
     notifyListeners();
+    return remindersScheduled || !task.hasReminder;
   }
 
-  Future<void> updateTask(Task task) async {
+  Future<bool> updateTask(Task task) async {
     await _repository.save(task);
     if (task.hasReminder && NotificationService().notificationsEnabled) {
       await NotificationService().ensureReminderPermissions();
     }
-    await NotificationService().syncTaskReminder(task);
+    final remindersScheduled =
+        await NotificationService().syncTaskReminder(task);
     notifyListeners();
+    return remindersScheduled || !task.hasReminder;
   }
 
   Future<void> deleteTask(Task task) async {
@@ -96,24 +119,46 @@ class TaskProvider extends ChangeNotifier {
 
   Future<void> restoreTask(Task task) async {
     await _repository.save(task);
+    await NotificationService().syncTaskReminder(task);
     notifyListeners();
   }
 
   Future<void> clearAllTasks() async {
+    final existingTasks = tasks;
     await _repository.clearAll();
+    for (final task in existingTasks) {
+      await NotificationService().cancelTaskReminders(task.id);
+    }
     notifyListeners();
   }
 
-  void toggleTaskStatus(Task task) async {
+  Future<void> toggleTaskStatus(Task task) async {
     await _repository.toggleCompleted(task);
+    if (task.isCompleted) {
+      await NotificationService().cancelTaskReminders(task.id);
+    } else {
+      await NotificationService().syncTaskReminder(task);
+    }
     notifyListeners();
   }
 
   // ── Sync with Backend ─────────────────────────────────────────────────
   Future<void> syncTasks() async {
-    await _repository.syncWithBackend();
-    await syncTaskReminders();
-    notifyListeners();
+    if (_syncInProgress) {
+      _syncAgain = true;
+      return;
+    }
+    _syncInProgress = true;
+    try {
+      do {
+        _syncAgain = false;
+        await _repository.syncWithBackend();
+        await syncTaskReminders();
+        notifyListeners();
+      } while (_syncAgain);
+    } finally {
+      _syncInProgress = false;
+    }
   }
 
   Future<void> syncTaskReminders() async {

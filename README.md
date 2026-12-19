@@ -11,6 +11,10 @@ Smart Task Manager Pro is a Flutter task and productivity app for Android, web, 
 - Pushing a version tag such as `v2.0.0` builds an Android preview APK and creates a GitHub prerelease with a SHA-256 checksum.
 - The current Android Gradle configuration signs release builds with the debug key. The generated APK is for testing and must not be distributed through Google Play.
 
+## Download for Android
+
+[Download Smart Task Manager v2.0.2 preview APK](https://github.com/ROHITH-4121/STMP/releases/tag/v2.0.2) from the GitHub release. The release also includes a SHA-256 checksum. This preview build is signed with the debug key and is for testing.
+
 ## Requirements
 
 - Flutter stable and the Dart SDK version supported by `pubspec.yaml`.
