@@ -48,3 +48,55 @@ jobs:
       - name: Run Django backend tests
         working-directory: backend
         run: python manage.py test
+
+  selenium-web-e2e:
+    name: Selenium web E2E
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Build Flutter web app for browser tests
+        run: |
+          flutter pub get
+          flutter build web --release --base-href /
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Selenium test dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements-e2e.txt
+
+      - name: Run Selenium tests and create HTML report
+        run: >-
+          pytest tests/selenium
+          --html=selenium-report.html
+          --self-contained-html
+          --junitxml=selenium-results.xml
+          -v
+
+      - name: Upload Selenium HTML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selenium-html-report
+          path: selenium-report.html
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Selenium JUnit results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selenium-junit-results
+          path: selenium-results.xml
+          if-no-files-found: ignore
+          retention-days: 30

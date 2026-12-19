@@ -19,3 +19,7 @@ debug.log
 !.env.example
 *.jks
 *.keystore
+selenium-report.html
+selenium-results.xml
+.pytest_cache/
+se-metadata.json

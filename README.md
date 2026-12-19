@@ -69,6 +69,17 @@ flutter test
 
 GitHub Actions runs the tests and stores `test-report.html` as the `flutter-test-report` artifact. Open the workflow run and download it from the **Artifacts** section.
 
+The same Actions workflow builds the Flutter web app and runs Selenium browser smoke tests for onboarding, login form validation, and sign-up form validation. Download the pytest-html report from the `selenium-html-report` artifact; machine-readable JUnit results are in `selenium-junit-results`.
+
+To run the browser suite locally, install Chrome and Python, then run:
+
+```sh
+flutter pub get
+flutter build web --release --base-href /
+python -m pip install -r requirements-e2e.txt
+python -m pytest tests/selenium --html=selenium-report.html --self-contained-html -v
+```
+
 ## Build
 
 ```sh
