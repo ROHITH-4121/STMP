@@ -123,9 +123,9 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
                     const SizedBox(height: 16),
                     Row(
                       children: [
-                        _genderChip('Female', Icons.face, primary),
+                        _genderChip('Female', Icons.female, primary),
                         const SizedBox(width: 10),
-                        _genderChip('Male', Icons.face_2, primary),
+                        _genderChip('Male', Icons.male, primary),
                         const SizedBox(width: 10),
                         _genderChip('System', Icons.settings, primary),
                       ],
@@ -270,7 +270,9 @@ class _VoiceSettingsScreenState extends State<VoiceSettingsScreen> {
       child: GestureDetector(
         onTap: () async {
           await _voice.setGender(label.toLowerCase());
+          if (!mounted) return;
           setState(() => _gender = label.toLowerCase());
+          await _testVoice();
         },
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),

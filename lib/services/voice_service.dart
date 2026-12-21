@@ -38,6 +38,18 @@ class VoiceService {
   double get pitch => _storage.readOrDefault(_keyPitch, 1.0);
   double get volume => _storage.readOrDefault(_keyVolume, 0.8);
 
+  /// Makes gender selection audible when the installed TTS engine does not
+  /// expose voices labeled with a gender.
+  static double fallbackPitchForGender(
+      String selectedGender, double basePitch) {
+    final adjusted = switch (selectedGender) {
+      'female' => basePitch * 1.2,
+      'male' => basePitch * 0.8,
+      _ => basePitch,
+    };
+    return adjusted.clamp(0.5, 2.0).toDouble();
+  }
+
   // ── Persisted settings setters ─────────────────────────────────────────
   Future<void> setEnabled(bool value) async =>
       await _storage.write(_keyEnabled, value);
@@ -73,15 +85,27 @@ class VoiceService {
     if (!_isSupported) return;
     try {
       await _tts.setSpeechRate(rate);
-      await _tts.setPitch(pitch);
       await _tts.setVolume(volume);
       await _tts.setLanguage('en-US');
 
-      // Try to set voice gender if supported
       final voices = await _tts.getVoices as List?;
+      Map<String, String>? selectedVoice;
+      var matchedGenderVoice = false;
+      final defaultVoice = await _tts.getDefaultVoice;
       if (voices != null && voices.isNotEmpty) {
-        Map<String, String>? selectedVoice;
+        if (gender == 'system') {
+          if (defaultVoice is Map) {
+            final name = defaultVoice['name']?.toString();
+            if (name != null && name.isNotEmpty) {
+              selectedVoice = {
+                'name': name,
+                'locale': defaultVoice['locale']?.toString() ?? 'en-US',
+              };
+            }
+          }
+        }
         for (final v in voices) {
+          if (selectedVoice != null) break;
           if (v is! Map) continue;
           final name = (v['name'] ?? '').toString().toLowerCase();
           final metadataGender = (v['gender'] ?? '').toString().toLowerCase();
@@ -115,11 +139,28 @@ class VoiceService {
               'name': voiceName,
               'locale': v['locale']?.toString() ?? 'en-US',
             };
+            matchedGenderVoice = true;
             break;
           }
         }
-        if (selectedVoice != null) await _tts.setVoice(selectedVoice);
       }
+      // Restore the engine's default after switching away from a voice that
+      // was explicitly selected earlier.
+      if (selectedVoice == null && defaultVoice is Map) {
+        final name = defaultVoice['name']?.toString();
+        if (name != null && name.isNotEmpty) {
+          selectedVoice = {
+            'name': name,
+            'locale': defaultVoice['locale']?.toString() ?? 'en-US',
+          };
+        }
+      }
+      if (selectedVoice != null) await _tts.setVoice(selectedVoice);
+      await _tts.setPitch(
+        gender != 'system' && !matchedGenderVoice
+            ? fallbackPitchForGender(gender, pitch)
+            : pitch,
+      );
     } catch (e) {
       debugPrint('[VoiceService] ApplySettings error: $e');
     }

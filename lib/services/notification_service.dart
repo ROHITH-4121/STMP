@@ -80,6 +80,11 @@ class NotificationService with WidgetsBindingObserver {
     _permissionCheckAttempted = true;
     if (kIsWeb) {
       granted = await requestBrowserNotificationPermission();
+      // Browser permission controls system pop-ups, but not in-tab reminders.
+      // Keep the app preference enabled so web timers and foreground voice
+      // reminders still work when the browser permission is denied.
+      await _preferences.setNotificationsEnabled(true);
+      return granted;
     }
     if (_isAndroidSupported) {
       final android =
@@ -111,7 +116,10 @@ class NotificationService with WidgetsBindingObserver {
   /// Requests OS permission the first time a reminder-enabled task is saved.
   /// Respect an explicit notifications-off setting without prompting.
   Future<bool> ensureReminderPermissions() async {
-    if (!notificationsEnabled) return false;
+    if (!notificationsEnabled) {
+      if (kIsWeb) return setNotificationsEnabled(true);
+      return false;
+    }
     if (_permissionCheckAttempted) return true;
     return setNotificationsEnabled(true);
   }
@@ -169,7 +177,11 @@ class NotificationService with WidgetsBindingObserver {
   Future<void> showInstantNotification(String title, String body) async {
     if (!notificationsEnabled) return;
     if (kIsWeb) {
-      await showBrowserNotification(title, body);
+      try {
+        await showBrowserNotification(title, body);
+      } catch (e) {
+        debugPrint('[NotificationService] Browser notification failed: $e');
+      }
       return;
     }
     try {
@@ -201,6 +213,8 @@ class NotificationService with WidgetsBindingObserver {
       _webTimers.remove(id)?.cancel();
       final delay = scheduledDate.difference(DateTime.now());
       _webTimers[id] = Timer(delay, () async {
+        // Show a system notification when permitted; speaking still works in
+        // the open tab when notification permission is unavailable.
         await showInstantNotification(title, body);
         if (WidgetsBinding.instance.lifecycleState ==
             AppLifecycleState.resumed) {

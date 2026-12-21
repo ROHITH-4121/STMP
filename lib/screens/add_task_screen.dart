@@ -172,6 +172,11 @@ class _AddTaskScreenState extends State<AddTaskScreen>
 
         final provider = Provider.of<TaskProvider>(context, listen: false);
         final plannerProvider = context.read<PlannerProvider>();
+        // Request browser permission directly from the Save button gesture.
+        // The web app can still keep an in-tab reminder if permission is denied.
+        if (task.hasReminder) {
+          await NotificationService().ensureReminderPermissions();
+        }
         await Future.delayed(const Duration(milliseconds: 200));
 
         bool remindersScheduled;
@@ -190,7 +195,7 @@ class _AddTaskScreenState extends State<AddTaskScreen>
           );
           final message = reminderTimes.isEmpty
               ? 'Task saved. Its due time has passed, so no reminder was scheduled.'
-              : 'Reminder scheduled for ${reminderTimes.map((time) => DateFormat('h:mm a').format(time)).join(' and ')}${kIsWeb ? '. Keep this browser tab open.' : '.'}';
+              : 'Reminder scheduled for ${reminderTimes.map((time) => DateFormat('h:mm a').format(time)).join(' and ')}${kIsWeb ? '. Keep this browser tab open. Allow browser notifications for alerts when it is in the background.' : '.'}';
           saveMessage = message;
         }
         if (StorageService().readOrDefault('ai_autoSchedule', true) &&
