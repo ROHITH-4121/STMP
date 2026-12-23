@@ -78,8 +78,8 @@ class AppConfig {
 
   // ── App Info ──────────────────────────────────────────────────────────
   static const String appName = 'Smart Task Manager Pro';
-  static const String appVersion = '2.0.1';
-  static const String appBuildNumber = '2';
+  static const String appVersion = '2.0.4';
+  static const String appBuildNumber = '5';
   static const String supportEmail = 'support@smarttaskpro.app';
 
   /// Google OAuth Web client ID used as the backend token audience.
