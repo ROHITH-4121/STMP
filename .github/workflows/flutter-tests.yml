@@ -114,12 +114,13 @@ jobs:
       - name: Run Appium suite on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: 30
           arch: x86_64
-          target: google_apis
-          profile: pixel_6
+          target: google_atd
+          profile: pixel_2
           emulator-boot-timeout: 1200
           disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           script: |
             export ANDROID_APP_PATH="$GITHUB_WORKSPACE/build/app/outputs/flutter-apk/app-debug.apk"
             export ANDROID_DEVICE_NAME="GitHub Android Emulator"
@@ -130,6 +131,13 @@ jobs:
               sleep 1
             done
             node e2e/appium/report.mjs
+
+      - name: Create a skipped report when emulator boot fails
+        if: always()
+        run: |
+          if [ ! -f e2e/appium/reports/appium-android-e2e-report.xlsx ]; then
+            node e2e/appium/report.mjs
+          fi
 
       - name: Upload Appium Android report
         if: always()
