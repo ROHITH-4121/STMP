@@ -7,13 +7,13 @@ Smart Task Manager Pro is a Flutter task and productivity app for Android, web, 
 - Flutter unit and widget tests run on every push and pull request.
 - Django backend tests run in the same GitHub Actions checks.
 - Each CI run publishes a downloadable HTML test report in its GitHub Actions artifacts for 30 days.
-- A GitHub Pages deployment can be started from Actions after the production API URL and Pages settings are configured.
+- GitHub Pages deploys automatically from `main` after Pages is configured to use GitHub Actions.
 - Pushing a version tag such as `v2.0.0` builds an Android preview APK and creates a GitHub prerelease with a SHA-256 checksum.
 - The current Android Gradle configuration signs release builds with the debug key. The generated APK is for testing and must not be distributed through Google Play.
 
 ## Download for Android
 
-[Download Smart Task Manager v2.0.3 preview APK](https://github.com/ROHITH-4121/STMP/releases/tag/v2.0.3) from the GitHub release. The release also includes a SHA-256 checksum. This preview build is signed with the debug key and is for testing.
+[Download Smart Task Manager v2.0.4 preview APK](https://github.com/ROHITH-4121/STMP/releases/tag/v2.0.4) from the GitHub release. The release also includes a SHA-256 checksum. This preview build uses the public Render API by default, is signed with the debug key, and is for testing.
 
 ## Requirements
 
@@ -28,7 +28,7 @@ flutter pub get
 flutter run
 ```
 
-For an Android phone, pass the API server's reachable LAN address (the phone cannot use the computer's `localhost`):
+Android builds use the public preview API by default. For local development, you can pass a reachable LAN API address (the phone cannot use the computer's `localhost`):
 
 ```sh
 flutter run --dart-define=API_BASE_URL=http://YOUR_COMPUTER_LAN_IP:8000/api/v1
@@ -44,12 +44,12 @@ The API must be running and configured to allow the app's origin. Do not put pas
 
 ## GitHub Pages deployment
 
-1. In the repository settings, open **Pages** and select **GitHub Actions** as the build and deployment source.
-2. In **Settings → Secrets and variables → Actions → Variables**, add `API_BASE_URL` with the public HTTPS Django API URL, including `/api/v1` (for example, `https://api.example.com/api/v1`). Do not use `localhost` or a private LAN address.
+1. In repository **Settings / Pages**, select **GitHub Actions** as the build and deployment source.
+2. The workflow defaults to `https://smart-task-manager-api-preview.onrender.com/api/v1`. To override it, add `API_BASE_URL` under **Settings / Secrets and variables / Actions / Variables**. Use a public HTTPS Django URL ending in `/api/v1`, not `localhost` or a private LAN address.
 3. The Render blueprint sets the Pages origin (`https://rohith-4121.github.io`) in backend CORS. If Google sign-in is enabled, add that same origin to the Web OAuth client's authorized JavaScript origins in Google Cloud Console.
-4. Run **Deploy Flutter Web** from the Actions tab. The deployment appears under the `github-pages` environment and is published at `https://rohith-4121.github.io/STMP/`.
+4. Push to `main` to build and publish the app automatically, or start **Deploy Flutter Web** manually from the Actions tab. The site URL is `https://rohith-4121.github.io/STMP/`.
 
-The deployment workflow intentionally stops if `API_BASE_URL` is missing or is not HTTPS. A public web app cannot call the development API at `localhost` or `10.x.x.x`.
+The deployment workflow validates that its API URL is public HTTPS. A public web app cannot call the development API at `localhost` or `10.x.x.x`.
 
 ## Deploy the preview API
 
@@ -60,7 +60,7 @@ The Django API source is in `backend/`. The `render.yaml` blueprint creates a fr
 1. Create a Neon Postgres project, copy its pooled connection string, and keep it private.
 2. In Render, choose **New → Blueprint**, connect this repository, and select `render.yaml`. Provide the Neon connection string as `DATABASE_URL`, your SMTP mailbox and app password as `EMAIL_HOST_USER` and `EMAIL_HOST_PASSWORD`, and your sender address as `DEFAULT_FROM_EMAIL` when prompted. These values are stored by Render and are not committed to Git.
 3. Wait for the first Render deploy to finish. Copy the HTTPS service URL shown in Render and verify its `/api/schema/` endpoint.
-4. Add `<Render HTTPS service URL>/api/v1` as the `API_BASE_URL` Actions repository variable, then run **Deploy Flutter Web**. The generated Pages app uses the deployed API.
+4. The web build uses the Render API by default. If you use a different API, add its `<HTTPS URL>/api/v1` value as the `API_BASE_URL` Actions repository variable.
 
 Free hosting is for preview use: Render may sleep after inactivity and Neon can suspend compute at its free quotas. Do not treat this setup as a production service or the only backup of user data.
 
