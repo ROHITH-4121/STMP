@@ -25,10 +25,7 @@ class AppConfig {
       return _apiBaseUrlOverride.trim().replaceFirst(RegExp(r'/+$'), '');
     }
     if (kIsWeb) {
-      // In development, target the same LAN host as the Android app. Django
-      // may be bound to the Wi-Fi interface instead of 127.0.0.1, and both
-      // clients must use the same API/database for account task sync.
-      return 'http://10.87.19.99:8000/api/v1';
+      return webApiBaseUrlForHost(Uri.base.host);
     }
     if (defaultTargetPlatform == TargetPlatform.android) {
       // Physical Android devices must use the computer's LAN address; their
@@ -37,6 +34,39 @@ class AppConfig {
       return 'http://10.87.19.99:8000/api/v1';
     }
     return 'http://localhost:8000/api/v1';
+  }
+
+  /// Resolves Django on the same machine/network as the page during local
+  /// development. A localhost page must call localhost:8000, while a page
+  /// opened from the computer's LAN address should use that same LAN address.
+  /// Hosted deployments must pass API_BASE_URL because private LAN addresses
+  /// cannot be reached by public visitors.
+  static String webApiBaseUrlForHost(String pageHost) {
+    final host = pageHost.trim().toLowerCase();
+    if (host == 'localhost' ||
+        host == '::1' ||
+        host.endsWith('.local') ||
+        _isPrivateIpv4(host)) {
+      final formattedHost = host.contains(':') ? '[$host]' : host;
+      return 'http://$formattedHost:8000/api/v1';
+    }
+    // Keep the configured development LAN fallback for older local builds.
+    return 'http://10.87.19.99:8000/api/v1';
+  }
+
+  static bool _isPrivateIpv4(String host) {
+    final match = RegExp(r'^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$')
+        .firstMatch(host);
+    if (match == null) return false;
+    final octets = List<int>.generate(
+      4,
+      (index) => int.parse(match.group(index + 1)!),
+    );
+    if (octets.any((octet) => octet < 0 || octet > 255)) return false;
+    return octets[0] == 10 ||
+        (octets[0] == 172 && octets[1] >= 16 && octets[1] <= 31) ||
+        (octets[0] == 192 && octets[1] == 168) ||
+        octets[0] == 127;
   }
 
   /// Connection timeout in milliseconds.
