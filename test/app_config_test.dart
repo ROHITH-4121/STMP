@@ -25,17 +25,17 @@ void main() {
       );
     });
 
-    test('preserves the existing fallback on non-private hosts', () {
+    test('uses the public Render API on hosted web pages', () {
       expect(
         AppConfig.webApiBaseUrlForHost('example.github.io'),
-        'http://10.87.19.99:8000/api/v1',
+        'https://smart-task-manager-api-preview.onrender.com/api/v1',
       );
     });
 
     test('rejects malformed private addresses', () {
       expect(
         AppConfig.webApiBaseUrlForHost('192.168.1.999'),
-        'http://10.87.19.99:8000/api/v1',
+        'https://smart-task-manager-api-preview.onrender.com/api/v1',
       );
     });
   });

@@ -28,7 +28,7 @@ jobs:
 
       - name: Verify production API URL
         env:
-          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://smart-task-manager-api-preview.onrender.com/api/v1' }}
         run: |
           python3 - <<'PY'
           import os
@@ -62,7 +62,7 @@ jobs:
 
       - name: Build Flutter web app
         env:
-          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://smart-task-manager-api-preview.onrender.com/api/v1' }}
         run: |
           repository_name="${GITHUB_REPOSITORY#*/}"
           flutter build web --release \

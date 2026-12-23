@@ -294,7 +294,7 @@ jobs:
     steps:
       - name: Check public API configuration
         env:
-          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://smart-task-manager-api-preview.onrender.com/api/v1' }}
         run: |
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import os

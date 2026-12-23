@@ -11,6 +11,8 @@ class AppConfig {
   /// Example: --dart-define=API_BASE_URL=http://192.168.1.20:8000/api/v1
   static const String _apiBaseUrlOverride =
       String.fromEnvironment('API_BASE_URL');
+  static const String _publicApiBaseUrl =
+      'https://smart-task-manager-api-preview.onrender.com/api/v1';
 
   // ── Environment ───────────────────────────────────────────────────────
   static const String environment =
@@ -28,10 +30,7 @@ class AppConfig {
       return webApiBaseUrlForHost(Uri.base.host);
     }
     if (defaultTargetPlatform == TargetPlatform.android) {
-      // Physical Android devices must use the computer's LAN address; their
-      // 127.0.0.1 is the phone itself. Update this address when the PC's IP
-      // changes, or supply API_BASE_URL when building.
-      return 'http://10.87.19.99:8000/api/v1';
+      return _publicApiBaseUrl;
     }
     return 'http://localhost:8000/api/v1';
   }
@@ -39,8 +38,8 @@ class AppConfig {
   /// Resolves Django on the same machine/network as the page during local
   /// development. A localhost page must call localhost:8000, while a page
   /// opened from the computer's LAN address should use that same LAN address.
-  /// Hosted deployments must pass API_BASE_URL because private LAN addresses
-  /// cannot be reached by public visitors.
+  /// Public pages resolve to Render because private LAN addresses are not
+  /// reachable by public visitors.
   static String webApiBaseUrlForHost(String pageHost) {
     final host = pageHost.trim().toLowerCase();
     if (host == 'localhost' ||
@@ -50,8 +49,7 @@ class AppConfig {
       final formattedHost = host.contains(':') ? '[$host]' : host;
       return 'http://$formattedHost:8000/api/v1';
     }
-    // Keep the configured development LAN fallback for older local builds.
-    return 'http://10.87.19.99:8000/api/v1';
+    return _publicApiBaseUrl;
   }
 
   static bool _isPrivateIpv4(String host) {
