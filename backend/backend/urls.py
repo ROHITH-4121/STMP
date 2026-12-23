@@ -2,6 +2,7 @@
 Main URL configuration for Smart Task Manager Pro API.
 """
 from django.contrib import admin
+from django.http import JsonResponse
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
@@ -17,7 +18,15 @@ admin.site.site_header = "Smart Task Manager Pro"
 admin.site.site_title = "STM Pro Admin"
 admin.site.index_title = "Welcome to STM Pro Administration"
 
+
+def health_check(_request):
+    """Lightweight liveness endpoint for Render's HTTP health checks."""
+    return JsonResponse({'status': 'ok'})
+
+
 urlpatterns = [
+    path('health-check', health_check, name='health-check'),
+
     # Django Admin
     path('admin/', admin.site.urls),
 
