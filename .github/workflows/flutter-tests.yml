@@ -67,36 +67,98 @@ jobs:
           flutter pub get
           flutter build web --release --base-href /
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
-          python-version: "3.12"
+          node-version: 22
+          cache: npm
+          cache-dependency-path: e2e/selenium/package-lock.json
 
       - name: Install Selenium test dependencies
-        run: python -m pip install --disable-pip-version-check -r requirements-e2e.txt
+        run: npm ci --prefix e2e/selenium
 
-      - name: Run Selenium tests and create HTML report
-        run: >-
-          pytest tests/selenium
-          --html=selenium-report.html
-          --self-contained-html
-          --junitxml=selenium-results.xml
-          -v
+      - name: Serve the Flutter web build
+        run: |
+          python3 -m http.server 8080 --directory build/web > /tmp/flutter-web.log 2>&1 &
+          for attempt in {1..20}; do
+            if curl --fail --silent http://127.0.0.1:8080/ > /dev/null; then break; fi
+            sleep 1
+          done
 
-      - name: Upload Selenium HTML report
+      - name: Run Selenium tests and create Excel report
+        env:
+          WEB_URL: http://127.0.0.1:8080
+          E2E_HEADLESS: "true"
+        run: node e2e/selenium/report.mjs
+
+      - name: Upload Selenium Excel report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: selenium-html-report
-          path: selenium-report.html
-          if-no-files-found: error
+          name: selenium-web-e2e-excel-report
+          path: e2e/selenium/reports/selenium-e2e-report.xlsx
+          if-no-files-found: warn
           retention-days: 30
 
-      - name: Upload Selenium JUnit results
+  appium-android-e2e:
+    name: Appium Android E2E
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: e2e/appium/package-lock.json
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter and build Android APK
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Build debug APK for Appium
+        run: |
+          flutter pub get
+          flutter build apk --debug
+
+      - name: Install Appium dependencies
+        run: |
+          npm ci --prefix e2e/appium
+          npx --prefix e2e/appium appium driver install uiautomator2
+
+      - name: Run Appium tests on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_6
+          script: |
+            export ANDROID_APP_PATH="$GITHUB_WORKSPACE/build/app/outputs/flutter-apk/app-debug.apk"
+            export ANDROID_DEVICE_NAME="GitHub Android Emulator"
+            export APPIUM_SERVER_URL="http://127.0.0.1:4723"
+            npx --prefix e2e/appium appium --address 127.0.0.1 --port 4723 > /tmp/appium.log 2>&1 &
+            for attempt in {1..40}; do
+              if curl --fail --silent http://127.0.0.1:4723/status > /dev/null; then break; fi
+              sleep 1
+            done
+            node e2e/appium/report.mjs
+
+      - name: Upload Appium Excel report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: selenium-junit-results
-          path: selenium-results.xml
-          if-no-files-found: ignore
+          name: appium-android-e2e-excel-report
+          path: e2e/appium/reports/appium-android-e2e-report.xlsx
+          if-no-files-found: warn
           retention-days: 30

@@ -1,0 +1,15 @@
+{
+  "name": "smart-task-manager-android-appium-e2e",
+  "private": true,
+  "description": "Node.js Appium end-to-end suite for the Smart Task Manager Android application",
+  "scripts": {
+    "test": "node report.mjs",
+    "test:raw": "mocha --reporter spec --timeout 30000 --exit spec/**/*.spec.cjs"
+  },
+  "devDependencies": {
+    "appium": "^3.1.0",
+    "exceljs": "^4.4.0",
+    "mocha": "^11.7.5",
+    "webdriverio": "^9.20.0"
+  }
+}

@@ -25,3 +25,5 @@ selenium-results.xml
 se-metadata.json
 __pycache__/
 *.py[cod]
+e2e/**/node_modules/
+e2e/**/reports/

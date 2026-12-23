@@ -1,0 +1,14 @@
+{
+  "name": "smart-task-manager-web-e2e",
+  "private": true,
+  "description": "Node.js Selenium end-to-end suite for the Flutter web application",
+  "scripts": {
+    "test": "node report.mjs",
+    "test:raw": "mocha --reporter spec --timeout 30000 --exit spec/**/*.spec.cjs"
+  },
+  "devDependencies": {
+    "exceljs": "^4.4.0",
+    "mocha": "^11.7.5",
+    "selenium-webdriver": "^4.39.0"
+  }
+}

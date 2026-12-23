@@ -73,16 +73,25 @@ flutter test
 
 GitHub Actions runs the tests and stores `test-report.html` as the `flutter-test-report` artifact. Open the workflow run and download it from the **Artifacts** section.
 
-The same Actions workflow builds the Flutter web app and runs Selenium browser smoke tests for onboarding, login form validation, and sign-up form validation. Download the pytest-html report from the `selenium-html-report` artifact; machine-readable JUnit results are in `selenium-junit-results`.
+GitHub Actions runs the Node.js Selenium browser checks on pushes and pull requests and uploads an Excel workbook named `selenium-web-e2e-excel-report`. Manually run the workflow with **workflow_dispatch** to also build the Android app, run Appium on an emulator, and download `appium-android-e2e-excel-report`.
 
-To run the browser suite locally, install Chrome and Python, then run:
+Both E2E suites live in separate Node.js folders. Install Node.js 20.19+ (Node 22 recommended). Build the web app, then leave this server running in one terminal:
 
 ```sh
 flutter pub get
 flutter build web --release --base-href /
-python -m pip install -r requirements-e2e.txt
-python -m pytest tests/selenium --html=selenium-report.html --self-contained-html -v
+python -m http.server 8080 --directory build/web
 ```
+
+In a second terminal, run the browser suite:
+
+```sh
+cd e2e/selenium
+npm install
+WEB_URL=http://127.0.0.1:8080 npm test
+```
+
+For Android E2E, connect an emulator or USB-debugging-enabled device, build an APK, install the Appium UiAutomator2 driver, and start Appium. See [`e2e/appium/README.md`](e2e/appium/README.md) for the exact environment variables and commands. Each suite writes its Excel report under its own `reports/` folder. Signed-in CRUD and API/database checks need a reachable test backend and disposable credentials; the reports mark these checks skipped until configured.
 
 ## Build
 

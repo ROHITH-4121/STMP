@@ -254,6 +254,7 @@ class TaskCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         IconButton(
+                          tooltip: 'Delete task',
                           icon: const Icon(Icons.delete_outline,
                               color: Colors.redAccent, size: 20),
                           constraints: const BoxConstraints(),
