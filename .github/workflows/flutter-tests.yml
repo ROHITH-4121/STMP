@@ -1,4 +1,4 @@
-name: Flutter + Django Tests
+name: Smart Task Manager QA Automation
 
 on:
   push:
@@ -9,48 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  flutter-tests:
-    name: Flutter tests
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Run tests and generate HTML report
-        run: python3 tools/run_tests_with_html_report.py
-
-      - name: Upload HTML test report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: flutter-test-report
-          path: test-report.html
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Set up Python for backend tests
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install backend dependencies
-        run: python -m pip install --disable-pip-version-check -r backend/requirements.txt
-
-      - name: Run Django backend tests
-        working-directory: backend
-        run: python manage.py test
-
   selenium-web-e2e:
-    name: Selenium web E2E
+    name: Selenium - Website Tests
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -80,29 +40,43 @@ jobs:
       - name: Serve the Flutter web build
         run: |
           python3 -m http.server 8080 --directory build/web > /tmp/flutter-web.log 2>&1 &
-          for attempt in {1..20}; do
-            if curl --fail --silent http://127.0.0.1:8080/ > /dev/null; then break; fi
+          for attempt in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:8080/ > /dev/null; then exit 0; fi
             sleep 1
           done
+          cat /tmp/flutter-web.log
+          exit 1
 
-      - name: Run Selenium tests and create Excel report
+      - name: Run Selenium website and browser API tests
         env:
           WEB_URL: http://127.0.0.1:8080
           E2E_HEADLESS: "true"
         run: node e2e/selenium/report.mjs
 
-      - name: Upload Selenium Excel report
+      - name: Generate the 300-case test catalog workbook
+        if: always()
+        run: node e2e/generate-300-test-cases.mjs
+
+      - name: Upload Selenium report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: selenium-web-e2e-excel-report
+          name: selenium-website-report
           path: e2e/selenium/reports/selenium-e2e-report.xlsx
           if-no-files-found: warn
           retention-days: 30
 
+      - name: Upload 300-case Excel catalog
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smart-task-manager-300-test-cases
+          path: e2e/Smart-Task-Manager-300-Test-Cases.xlsx
+          if-no-files-found: error
+          retention-days: 30
+
   appium-android-e2e:
-    name: Appium Android E2E
-    if: github.event_name == 'workflow_dispatch'
+    name: Appium - Android Tests
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -121,7 +95,7 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Flutter and build Android APK
+      - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -132,12 +106,12 @@ jobs:
           flutter pub get
           flutter build apk --debug
 
-      - name: Install Appium dependencies
+      - name: Install Appium and UiAutomator2
         run: |
           npm ci --prefix e2e/appium
           npx --prefix e2e/appium appium driver install uiautomator2
 
-      - name: Run Appium tests on Android emulator
+      - name: Run Appium suite on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -154,11 +128,285 @@ jobs:
             done
             node e2e/appium/report.mjs
 
-      - name: Upload Appium Excel report
+      - name: Upload Appium Android report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: appium-android-e2e-excel-report
+          name: appium-android-report
           path: e2e/appium/reports/appium-android-e2e-report.xlsx
           if-no-files-found: warn
+          retention-days: 30
+
+  flutter-unit-tests:
+    name: Unit Tests - Flutter
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      - name: Run Flutter tests and generate HTML report
+        run: python3 tools/run_tests_with_html_report.py
+
+      - name: Upload Flutter test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flutter-unit-test-report
+          path: test-report.html
+          if-no-files-found: warn
+          retention-days: 30
+
+  django-api-tests:
+    name: Unit Tests - Django API
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install Django dependencies
+        run: python -m pip install --disable-pip-version-check -r backend/requirements.txt
+
+      - name: Run Django API and database tests
+        working-directory: backend
+        run: python manage.py test
+
+  performance-smoke:
+    name: Performance - Web Load Smoke
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Build Flutter web app
+        run: |
+          flutter pub get
+          flutter build web --release --base-href /
+
+      - name: Serve web build
+        run: |
+          python3 -m http.server 8080 --directory build/web > /tmp/flutter-web-performance.log 2>&1 &
+          for attempt in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:8080/ > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/flutter-web-performance.log
+          exit 1
+
+      - name: Run 100-request web shell performance smoke
+        env:
+          WEB_URL: http://127.0.0.1:8080/
+          PERFORMANCE_REQUESTS: "100"
+          PERFORMANCE_CONCURRENCY: "10"
+          PERFORMANCE_P95_LIMIT_MS: "5000"
+        run: |
+          set -o pipefail
+          node e2e/performance-smoke.mjs | tee performance-smoke.json
+
+      - name: Upload performance result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-performance-smoke
+          path: performance-smoke.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  validation-tests:
+    name: Validation Tests - Test Catalog
+    needs: selenium-web-e2e
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: e2e/selenium/package-lock.json
+
+      - name: Install workbook reader
+        run: npm ci --prefix e2e/selenium
+
+      - name: Download generated 300-case catalog
+        uses: actions/download-artifact@v4
+        with:
+          name: smart-task-manager-300-test-cases
+          path: e2e
+
+      - name: Validate workbook shape and test IDs
+        run: |
+          node --input-type=commonjs -e '
+          const ExcelJS = require("./e2e/selenium/node_modules/exceljs");
+          (async () => {
+            const workbook = new ExcelJS.Workbook();
+            await workbook.xlsx.readFile("e2e/Smart-Task-Manager-300-Test-Cases.xlsx");
+            if (workbook.worksheets.length !== 1) throw new Error(`Expected one worksheet, found ${workbook.worksheets.length}`);
+            const sheet = workbook.worksheets[0];
+            if (sheet.rowCount !== 301) throw new Error(`Expected header plus 300 cases, found ${sheet.rowCount} rows`);
+            const ids = new Set();
+            for (let row = 2; row <= sheet.rowCount; row += 1) {
+              const id = sheet.getCell(row, 1).value;
+              if (!id || ids.has(id)) throw new Error(`Missing or duplicate test ID at row ${row}`);
+              ids.add(id);
+            }
+            console.log(`Validated ${ids.size} unique test cases on one worksheet.`);
+          })().catch((error) => { console.error(error); process.exit(1); });'
+
+  deployment-readiness:
+    name: Deployment Status - Readiness Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check public API configuration
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import os
+          from urllib.parse import urlparse
+
+          value = os.environ.get("API_BASE_URL", "").strip()
+          parsed = urlparse(value)
+          if not value:
+              print("### Deployment readiness: BLOCKED")
+              print("Set the repository variable `API_BASE_URL` to the deployed Django API HTTPS URL ending in `/api/v1` before publishing the web app.")
+          elif parsed.scheme != "https" or not parsed.netloc or not parsed.path.rstrip("/").endswith("/api/v1"):
+              print("### Deployment readiness: INVALID CONFIGURATION")
+              print("`API_BASE_URL` must be a public HTTPS URL ending in `/api/v1`.")
+              raise SystemExit(1)
+          else:
+              print("### Deployment readiness: API URL configured")
+              print("The value has the expected public HTTPS format. This job does not deploy the service or test its credentials.")
+          PY
+
+  compile-master-report:
+    name: Compile Master Report & Deployment Readiness
+    if: always()
+    needs:
+      - selenium-web-e2e
+      - appium-android-e2e
+      - flutter-unit-tests
+      - django-api-tests
+      - performance-smoke
+      - validation-tests
+      - deployment-readiness
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: e2e/selenium/package-lock.json
+
+      - name: Install report dependencies
+        run: npm ci --prefix e2e/selenium
+
+      - name: Download 300-case catalog
+        if: always()
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: smart-task-manager-300-test-cases
+          path: e2e/artifacts/smart-task-manager-300-test-cases
+
+      - name: Download Selenium report
+        if: always()
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: selenium-website-report
+          path: e2e/artifacts/selenium-website-report
+
+      - name: Download Appium report
+        if: always()
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: appium-android-report
+          path: e2e/artifacts/appium-android-report
+
+      - name: Download performance smoke result
+        if: always()
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: web-performance-smoke
+          path: e2e/artifacts/web-performance-smoke
+
+      - name: Write run summary
+        env:
+          SELENIUM_RESULT: ${{ needs.selenium-web-e2e.result }}
+          APPIUM_RESULT: ${{ needs.appium-android-e2e.result }}
+          FLUTTER_RESULT: ${{ needs.flutter-unit-tests.result }}
+          DJANGO_RESULT: ${{ needs.django-api-tests.result }}
+          PERFORMANCE_RESULT: ${{ needs.performance-smoke.result }}
+          VALIDATION_RESULT: ${{ needs.validation-tests.result }}
+          DEPLOYMENT_RESULT: ${{ needs.deployment-readiness.result }}
+        run: |
+          {
+            echo "# Smart Task Manager QA run"
+            echo
+            echo "Triggered by $GITHUB_EVENT_NAME on $GITHUB_REF_NAME at commit $GITHUB_SHA."
+            echo
+            echo "| Suite | Result |"
+            echo "| --- | --- |"
+            echo "| Selenium - Website Tests | $SELENIUM_RESULT |"
+            echo "| Appium - Android Tests | $APPIUM_RESULT |"
+            echo "| Unit Tests - Flutter | $FLUTTER_RESULT |"
+            echo "| Unit Tests - Django API | $DJANGO_RESULT |"
+            echo "| Performance - Web Load Smoke | $PERFORMANCE_RESULT |"
+            echo "| Validation Tests - Test Catalog | $VALIDATION_RESULT |"
+            echo "| Deployment readiness | $DEPLOYMENT_RESULT |"
+            echo
+            echo "The 300-case workbook is a test catalog. Only cases with execution evidence are marked Passed; a green workflow job does not mean all 300 catalog cases ran."
+            echo "Actual website deployment remains a separate manual GitHub Pages workflow and requires a configured public API URL."
+          } | tee master-e2e-summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Compile master Excel report
+        env:
+          ARTIFACT_ROOT: e2e/artifacts
+          SELENIUM_RESULT: ${{ needs.selenium-web-e2e.result }}
+          APPIUM_RESULT: ${{ needs.appium-android-e2e.result }}
+          FLUTTER_RESULT: ${{ needs.flutter-unit-tests.result }}
+          DJANGO_RESULT: ${{ needs.django-api-tests.result }}
+          PERFORMANCE_RESULT: ${{ needs.performance-smoke.result }}
+          VALIDATION_RESULT: ${{ needs.validation-tests.result }}
+          DEPLOYMENT_RESULT: ${{ needs.deployment-readiness.result }}
+        run: node e2e/compile-master-report.mjs
+
+      - name: Upload master QA report
+        uses: actions/upload-artifact@v4
+        with:
+          name: smart-task-manager-master-qa-report
+          path: |
+            master-e2e-summary.md
+            e2e/Smart-Task-Manager-Master-QA-Report.xlsx
           retention-days: 30
