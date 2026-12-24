@@ -116,9 +116,9 @@ jobs:
         with:
           api-level: 30
           arch: x86_64
-          target: google_atd
+          target: google_apis
           profile: pixel_2
-          emulator-boot-timeout: 1200
+          emulator-boot-timeout: 600
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           script: |
