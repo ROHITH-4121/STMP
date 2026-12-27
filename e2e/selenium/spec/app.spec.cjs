@@ -18,7 +18,7 @@ async function clickButton(text) {
   const element = await driver.wait(until.elementLocated(By.xpath(
     `//*[@role='button' and normalize-space(.)=${JSON.stringify(text)}]`)), timeout);
   await driver.wait(until.elementIsVisible(element), timeout);
-  await driver.executeScript('arguments[0].click()', element);
+  await element.click();
 }
 
 async function openApp() {
