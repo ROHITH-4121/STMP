@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { remote } = require('webdriverio');
 
 const hasDeviceConfig = Boolean(process.env.ANDROID_APP_PATH);
+const appPackage = process.env.ANDROID_APP_PACKAGE || 'com.example.smart_task_manager_pro';
 let driver;
 const timeout = 20000;
 
@@ -42,36 +43,30 @@ async function clickText(text) { const el = await findText(text); await el.click
 
 async function openLogin() {
   const subtitle = 'Sign in to manage your productivity';
-  const loginSubtitle = await driver.$(`android=new UiSelector().text("${subtitle}")`);
-  if (await loginSubtitle.waitForExist({ timeout: 7000 }).then(() => true).catch(() => false)) {
-    await findText(subtitle, 15000);
-    return;
-  }
+  // Restart the Android process before every test so navigation and scroll
+  // state from a previous screen (especially signup validation) cannot leak.
+  await driver.terminateApp(appPackage).catch(() => {});
+  await driver.activateApp(appPackage);
 
-  // The signup validation test leaves the app on SignupScreen. Return to the
-  // login screen before the next test instead of treating that page as a fresh
-  // onboarding flow.
-  const signupHeading = await driver.$('android=new UiSelector().text("SIGN UP")');
-  if (await signupHeading.isExisting().catch(() => false)) {
-    await driver.back();
-    await findText(subtitle, 15000);
+  const loginSubtitle = await driver.$(`android=new UiSelector().text("${subtitle}")`);
+  if (await loginSubtitle.waitForDisplayed({ timeout: 20000 }).then(() => true).catch(() => false)) {
     return;
   }
 
   // New installs show onboarding. Skip jumps to its final page; GET STARTED
-  // then opens the login screen. Use short probes so a failed route is clear.
+  // then opens the login screen.
   const skip = await driver.$('android=new UiSelector().text("SKIP")');
-  if (await skip.waitForDisplayed({ timeout: 12000 }).then(() => true).catch(() => false)) {
+  if (await skip.waitForDisplayed({ timeout: 20000 }).then(() => true).catch(() => false)) {
     await skip.click();
   }
   const start = await driver.$('android=new UiSelector().text("GET STARTED")');
-  if (await start.waitForDisplayed({ timeout: 10000 }).then(() => true).catch(() => false)) {
+  if (await start.waitForDisplayed({ timeout: 15000 }).then(() => true).catch(() => false)) {
     await start.click();
   }
 
   // Give the splash/onboarding route time to settle, then fail with the
   // expected screen instead of silently continuing from an unrelated page.
-  await findText(subtitle, 45000);
+    await findText(subtitle, 30000);
 }
 
 describe('Smart Task Manager Android application', function () {
@@ -88,7 +83,7 @@ describe('Smart Task Manager Android application', function () {
         'appium:automationName': 'UiAutomator2',
         'appium:deviceName': process.env.ANDROID_DEVICE_NAME || 'Android device',
         'appium:app': process.env.ANDROID_APP_PATH,
-        'appium:appPackage': process.env.ANDROID_APP_PACKAGE || 'com.example.smart_task_manager_pro',
+        'appium:appPackage': appPackage,
         'appium:appActivity': process.env.ANDROID_APP_ACTIVITY || '.MainActivity',
         'appium:autoGrantPermissions': true,
         'appium:adbExecTimeout': 120000,
