@@ -126,12 +126,14 @@ describe('Smart Task Manager Android application', function () {
   });
 
   it('validates an empty login form', async function () {
+    await openLogin();
     await clickAccessible('login_submit', 'LOGIN');
     await findText('Enter your email');
     await findText('Password too short');
   });
 
   it('opens signup and validates required fields', async function () {
+    await openLogin();
     await clickAccessible('login_signup', 'Sign Up');
     await findText('SIGN UP');
     await clickAccessible('signup_submit', 'SIGN UP');
