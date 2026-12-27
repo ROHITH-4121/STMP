@@ -167,6 +167,9 @@ jobs:
           path: |
             e2e/appium/reports/appium-android-e2e-report.xlsx
             e2e/appium/reports/*.log
+            e2e/appium/reports/*.png
+            e2e/appium/reports/*.xml
+            e2e/appium/reports/*-error.txt
           if-no-files-found: warn
           retention-days: 30
 

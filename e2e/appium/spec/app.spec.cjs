@@ -1,4 +1,6 @@
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { remote } = require('webdriverio');
 
 const hasDeviceConfig = Boolean(process.env.ANDROID_APP_PATH);
@@ -132,6 +134,35 @@ describe('Smart Task Manager Android application', function () {
       await driver.deleteSession().catch(() => {});
     }
     driver = await createDriver.call(this);
+  });
+
+  afterEach(async function () {
+    if (!driver || this.currentTest?.state !== 'failed') return;
+    const reportDir = path.join(__dirname, '..', 'reports');
+    fs.mkdirSync(reportDir, { recursive: true });
+    const safeName = (this.currentTest.fullTitle() || 'appium-failure')
+      .replace(/[^a-z0-9]+/gi, '-')
+      .replace(/^-|-$/g, '')
+      .toLowerCase();
+    try {
+      fs.writeFileSync(
+        path.join(reportDir, `${safeName}-ui.xml`),
+        await driver.getPageSource(),
+      );
+    } catch (error) {
+      fs.writeFileSync(
+        path.join(reportDir, `${safeName}-ui-error.txt`),
+        String(error),
+      );
+    }
+    try {
+      await driver.saveScreenshot(path.join(reportDir, `${safeName}.png`));
+    } catch (error) {
+      fs.writeFileSync(
+        path.join(reportDir, `${safeName}-screenshot-error.txt`),
+        String(error),
+      );
+    }
   });
 
   after(async function () { if (driver) await driver.deleteSession(); });

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:provider/provider.dart';
@@ -55,12 +56,6 @@ void main() async {
   // Use platform text fonts so startup does not depend on external font downloads.
   // ── Initialize services ──────────────────────────────────────────────
   tz.initializeTimeZones();
-  await NotificationService().init();
-  await VoiceService().init();
-
-  // ── Auto-backup (non-blocking) ───────────────────────────────────────
-  BackupService().runAutoBackupIfDue();
-
   runApp(
     MultiProvider(
       providers: [
@@ -90,6 +85,13 @@ void main() async {
       child: const MyApp(),
     ),
   );
+
+  // Platform plugins must not hold up the first Flutter frame. In CI and on
+  // devices without a configured TTS engine, these calls can take much longer
+  // than app startup. Start them after the UI is mounted instead.
+  unawaited(NotificationService().init());
+  unawaited(VoiceService().init());
+  unawaited(BackupService().runAutoBackupIfDue());
 }
 
 class MyApp extends StatelessWidget {
