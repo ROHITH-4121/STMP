@@ -26,14 +26,22 @@ async function findText(text, ms = timeout) {
       // Try both directions so controls above the current scroll offset work
       // just as reliably as controls below it.
       for (let attempt = 0; attempt < 8; attempt += 1) {
-        await driver.execute('mobile: scrollGesture', {
-          left: 0,
-          top: Math.floor(size.height * 0.2),
-          width: size.width,
-          height: Math.floor(size.height * 0.65),
-          direction: attempt % 2 === 0 ? 'up' : 'down',
-          percent: 0.65,
-        });
+        const revealLowerContent = attempt % 2 === 1;
+        const startY = Math.floor(size.height * (revealLowerContent ? 0.82 : 0.22));
+        const endY = Math.floor(size.height * (revealLowerContent ? 0.22 : 0.82));
+        await driver.performActions([{
+          type: 'pointer',
+          id: 'appium-scroll-finger',
+          parameters: { pointerType: 'touch' },
+          actions: [
+            { type: 'pointerMove', duration: 0, x: Math.floor(size.width / 2), y: startY },
+            { type: 'pointerDown', button: 0 },
+            { type: 'pause', duration: 120 },
+            { type: 'pointerMove', duration: 450, x: Math.floor(size.width / 2), y: endY },
+            { type: 'pointerUp', button: 0 },
+          ],
+        }]);
+        await driver.releaseActions();
         if (await element.isDisplayed().catch(() => false)) break;
       }
       await element.waitForDisplayed({ timeout: Math.max(1000, ms - 3000) });
