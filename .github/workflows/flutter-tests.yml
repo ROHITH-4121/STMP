@@ -77,7 +77,7 @@ jobs:
 
   appium-android-e2e:
     name: Appium - Android Tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 40
     steps:
       - name: Check out repository
@@ -163,11 +163,11 @@ jobs:
             fi
             node e2e/appium/report.mjs
 
-      - name: Create a skipped report when emulator boot fails
+      - name: Create a blocked report when emulator boot fails
         if: always()
         run: |
           if [ ! -f e2e/appium/reports/appium-android-e2e-report.xlsx ]; then
-            APPIUM_RUNNER_FAILURE="Android emulator/Appium runner failed before the test report was generated. Review the emulator step logs and runner-diagnostics artifact." node e2e/appium/report.mjs
+            APPIUM_RUNNER_FAILURE="Android emulator/Appium runner failed before the test report was generated. Review the emulator step logs and runner-diagnostics artifact." node e2e/appium/report.mjs || true
           fi
 
       - name: Upload Appium Android report
