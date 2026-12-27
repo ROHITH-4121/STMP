@@ -133,7 +133,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           script: |
-            set -Eeuo pipefail
+            set -eu
             export ANDROID_APP_PATH="$GITHUB_WORKSPACE/build/app/outputs/flutter-apk/app-debug.apk"
             export ANDROID_DEVICE_NAME="GitHub Android Emulator"
             export APPIUM_SERVER_URL="http://127.0.0.1:4723"
