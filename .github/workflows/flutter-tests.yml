@@ -104,8 +104,17 @@ jobs:
 
       - name: Build debug APK for Appium
         run: |
+          set -eu
           flutter pub get
           flutter build apk --debug
+          apk_path="$(find "$GITHUB_WORKSPACE/build" -type f -name '*debug.apk' -print -quit)"
+          if [ -z "$apk_path" ]; then
+            echo "Flutter build completed but no debug APK was found under $GITHUB_WORKSPACE/build" >&2
+            find "$GITHUB_WORKSPACE/build" -type f -name '*.apk' -print >&2 || true
+            exit 1
+          fi
+          echo "ANDROID_APP_PATH=$apk_path" >> "$GITHUB_ENV"
+          echo "Appium APK ready at: $apk_path"
 
       - name: Install Appium and UiAutomator2
         run: |
@@ -134,7 +143,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
           script: |
             set -eu
-            export ANDROID_APP_PATH="$GITHUB_WORKSPACE/build/app/outputs/flutter-apk/app-debug.apk"
+            : "${ANDROID_APP_PATH:?The APK build step did not export ANDROID_APP_PATH}"
             export ANDROID_DEVICE_NAME="GitHub Android Emulator"
             export APPIUM_SERVER_URL="http://127.0.0.1:4723"
             test -s "$ANDROID_APP_PATH"
