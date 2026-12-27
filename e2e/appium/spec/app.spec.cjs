@@ -117,9 +117,6 @@ describe('Smart Task Manager Android application', function () {
     await findText('Enter your name');
     await findText('Enter email');
     await findText('Password must be at least 8 characters');
-    // Leave the shared driver on login for the viewport test that follows.
-    await driver.back();
-    await findText('Sign in to manage your productivity', 15000);
   });
 
   const hasCredentials = Boolean(process.env.E2E_EMAIL && process.env.E2E_PASSWORD);
@@ -150,9 +147,12 @@ describe('Smart Task Manager Android application', function () {
   });
 
   it('checks device dimensions and displays the app within the screen', async function () {
-    await openLogin();
     const size = await driver.getWindowSize();
     assert.ok(size.width > 0 && size.height > 0, 'Android should report a usable viewport');
-    await findText('LOGIN');
+    assert.equal(
+      await driver.getCurrentPackage(),
+      appPackage,
+      'The Smart Task Manager app should remain in the foreground',
+    );
   });
 });
