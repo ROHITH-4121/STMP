@@ -150,9 +150,11 @@ jobs:
             mkdir -p e2e/appium/reports
             adb devices -l | tee e2e/appium/reports/android-devices.log
             adb wait-for-device
-            for attempt in {1..120}; do
+            attempt=1
+            while [ "$attempt" -le 120 ]; do
               if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then break; fi
               sleep 1
+              attempt=$((attempt + 1))
             done
             if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" != "1" ]; then
               adb logcat -d -t 1000 > e2e/appium/reports/android-logcat.log || true
@@ -162,9 +164,11 @@ jobs:
             ./e2e/appium/node_modules/.bin/appium --address 127.0.0.1 --port 4723 > e2e/appium/reports/appium-server.log 2>&1 &
             echo $! > e2e/appium/reports/appium-server.pid
             ready=false
-            for attempt in {1..90}; do
+            attempt=1
+            while [ "$attempt" -le 90 ]; do
               if curl --fail --silent http://127.0.0.1:4723/status > /dev/null; then ready=true; break; fi
               sleep 1
+              attempt=$((attempt + 1))
             done
             if [ "$ready" != true ]; then
               cat e2e/appium/reports/appium-server.log >&2 || true
