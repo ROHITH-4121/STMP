@@ -108,4 +108,9 @@ for (const sheet of book.worksheets) { sheet.getRow(1).font = { bold: true }; sh
 const output = path.join(reports, 'appium-android-e2e-report.xlsx');
 await book.xlsx.writeFile(output);
 console.log(`Excel report: ${output}`);
+for (const failure of mocha.failures || []) {
+  console.error(`\nAPPIUM TEST FAILED: ${failure.fullTitle || failure.title || 'Unnamed test'}`);
+  console.error(failure.err?.message || 'No failure message was reported.');
+  if (failure.err?.stack) console.error(failure.err.stack);
+}
 process.exitCode = runnerFailure ? 1 : (result.status || 0);

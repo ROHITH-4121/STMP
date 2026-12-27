@@ -54,6 +54,8 @@ fi
 if node e2e/appium/report.mjs; then
   :
 else
-  cat e2e/appium/reports/appium-run.log >&2 || true
+  if [[ -s e2e/appium/reports/appium-run.log ]]; then
+    cat e2e/appium/reports/appium-run.log >&2
+  fi
   exit 1
 fi
