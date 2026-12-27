@@ -51,4 +51,9 @@ if [[ "$ready" != true ]]; then
   exit 1
 fi
 
-node e2e/appium/report.mjs
+if node e2e/appium/report.mjs; then
+  :
+else
+  cat e2e/appium/reports/appium-run.log >&2 || true
+  exit 1
+fi

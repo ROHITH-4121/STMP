@@ -15,11 +15,46 @@ async function specFiles(folder) {
   return nested.flat();
 }
 const files = await specFiles(path.join(dir, 'spec'));
-const result = spawnSync(process.execPath, [path.join(dir, 'node_modules/mocha/bin/mocha.js'), '--reporter', 'json', '--timeout', '30000', '--exit', ...files], { cwd: dir, encoding: 'utf8', env: process.env });
+const result = spawnSync(process.execPath, [path.join(dir, 'node_modules/mocha/bin/mocha.js'), '--reporter', 'json', '--timeout', '30000', '--exit', ...files], { cwd: dir, encoding: 'utf8', env: process.env, maxBuffer: 32 * 1024 * 1024 });
 let mocha;
-try { mocha = JSON.parse(result.stdout); } catch (error) {
-  await writeFile(path.join(reports, 'appium-run.log'), `${result.stdout || ''}\n${result.stderr || ''}`);
+function parseMochaJson(output) {
+  try {
+    return JSON.parse(output);
+  } catch {
+    const starts = [...output.matchAll(/\{\s*"stats"\s*:/g)].map((match) => match.index);
+    for (const start of starts) {
+      let depth = 0;
+      let inString = false;
+      let escaped = false;
+      for (let index = start; index < output.length; index += 1) {
+        const character = output[index];
+        if (inString) {
+          if (escaped) escaped = false;
+          else if (character === '\\') escaped = true;
+          else if (character === '"') inString = false;
+          continue;
+        }
+        if (character === '"') inString = true;
+        else if (character === '{') depth += 1;
+        else if (character === '}' && --depth === 0) {
+          try {
+            const parsed = JSON.parse(output.slice(start, index + 1));
+            if (parsed.stats && Array.isArray(parsed.tests)) return parsed;
+          } catch {
+            break;
+          }
+        }
+      }
+    }
+    throw new Error('Mocha did not write a complete JSON report to stdout.');
+  }
+}
+try { mocha = parseMochaJson(result.stdout || ''); } catch (error) {
+  const spawnError = result.error ? `${result.error.name}: ${result.error.message}\n${result.error.stack || ''}` : '';
+  const diagnostic = `Mocha exit status: ${result.status ?? 'not available'}\n${spawnError}\n--- stdout ---\n${result.stdout || ''}\n--- stderr ---\n${result.stderr || ''}`;
+  await writeFile(path.join(reports, 'appium-run.log'), diagnostic);
   console.error('Could not parse Mocha JSON output. See reports/appium-run.log');
+  console.error(diagnostic.slice(-12000));
   process.exit(result.status || 1);
 }
 
