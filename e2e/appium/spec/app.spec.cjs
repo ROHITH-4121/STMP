@@ -43,7 +43,8 @@ async function clickText(text) { const el = await findText(text); await el.click
 async function openLogin() {
   const subtitle = 'Sign in to manage your productivity';
   const loginSubtitle = await driver.$(`android=new UiSelector().text("${subtitle}")`);
-  if (await loginSubtitle.waitForDisplayed({ timeout: 7000 }).then(() => true).catch(() => false)) {
+  if (await loginSubtitle.waitForExist({ timeout: 7000 }).then(() => true).catch(() => false)) {
+    await findText(subtitle, 15000);
     return;
   }
 
@@ -51,7 +52,7 @@ async function openLogin() {
   // login screen before the next test instead of treating that page as a fresh
   // onboarding flow.
   const signupHeading = await driver.$('android=new UiSelector().text("SIGN UP")');
-  if (await signupHeading.isDisplayed().catch(() => false)) {
+  if (await signupHeading.isExisting().catch(() => false)) {
     await driver.back();
     await findText(subtitle, 15000);
     return;
@@ -121,6 +122,9 @@ describe('Smart Task Manager Android application', function () {
     await findText('Enter your name');
     await findText('Enter email');
     await findText('Password must be at least 8 characters');
+    // Leave the shared driver on login for the viewport test that follows.
+    await driver.back();
+    await findText('Sign in to manage your productivity', 15000);
   });
 
   const hasCredentials = Boolean(process.env.E2E_EMAIL && process.env.E2E_PASSWORD);
