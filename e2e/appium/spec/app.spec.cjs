@@ -8,20 +8,69 @@ const timeout = 20000;
 async function findText(text, ms = timeout) {
   const escaped = text.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
   const element = await driver.$(`android=new UiSelector().text("${escaped}")`);
-  await element.waitForDisplayed({ timeout: ms });
+  // Flutter's auth page is a SingleChildScrollView. Validation messages can
+  // push the bottom controls outside the viewport, where UiAutomator reports
+  // them as present but not displayed. Scroll the native view to the target.
+  try {
+    await element.waitForDisplayed({ timeout: Math.min(ms, 3000) });
+  } catch (_) {
+    const size = await driver.getWindowSize();
+    const scroller = await driver.$(
+      `android=new UiScrollable(new UiSelector().scrollable(true)).scrollIntoView(new UiSelector().text("${escaped}"))`,
+    );
+    try {
+      await scroller.waitForDisplayed({ timeout: Math.min(ms, 8000) });
+    } catch (_) {
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        await driver.execute('mobile: scrollGesture', {
+          left: 0,
+          top: Math.floor(size.height * 0.2),
+          width: size.width,
+          height: Math.floor(size.height * 0.65),
+          direction: 'down',
+          percent: 0.65,
+        });
+        if (await element.isDisplayed().catch(() => false)) break;
+      }
+      await element.waitForDisplayed({ timeout: Math.max(1000, ms - 3000) });
+    }
+  }
   return element;
 }
 
 async function clickText(text) { const el = await findText(text); await el.click(); }
 
 async function openLogin() {
-  await findText('Smart Task Manager', 45000).catch(async () => {
-    await findText('Skip', 3000).then(el => el.click()).catch(() => {});
-  });
-  await findText('Sign in to manage your productivity', 30000).catch(async () => {
-    await findText('SKIP', 3000).then(el => el.click()).catch(() => {});
-    await findText('GET STARTED', 3000).then(el => el.click()).catch(() => {});
-  });
+  const subtitle = 'Sign in to manage your productivity';
+  const loginSubtitle = await driver.$(`android=new UiSelector().text("${subtitle}")`);
+  if (await loginSubtitle.waitForDisplayed({ timeout: 7000 }).then(() => true).catch(() => false)) {
+    return;
+  }
+
+  // The signup validation test leaves the app on SignupScreen. Return to the
+  // login screen before the next test instead of treating that page as a fresh
+  // onboarding flow.
+  const signupHeading = await driver.$('android=new UiSelector().text("SIGN UP")');
+  if (await signupHeading.isDisplayed().catch(() => false)) {
+    await driver.back();
+    await findText(subtitle, 15000);
+    return;
+  }
+
+  // New installs show onboarding. Skip jumps to its final page; GET STARTED
+  // then opens the login screen. Use short probes so a failed route is clear.
+  const skip = await driver.$('android=new UiSelector().text("SKIP")');
+  if (await skip.waitForDisplayed({ timeout: 12000 }).then(() => true).catch(() => false)) {
+    await skip.click();
+  }
+  const start = await driver.$('android=new UiSelector().text("GET STARTED")');
+  if (await start.waitForDisplayed({ timeout: 10000 }).then(() => true).catch(() => false)) {
+    await start.click();
+  }
+
+  // Give the splash/onboarding route time to settle, then fail with the
+  // expected screen instead of silently continuing from an unrelated page.
+  await findText(subtitle, 45000);
 }
 
 describe('Smart Task Manager Android application', function () {
