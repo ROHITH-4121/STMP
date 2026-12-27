@@ -41,6 +41,10 @@ describe('Smart Task Manager Android application', function () {
         'appium:appPackage': process.env.ANDROID_APP_PACKAGE || 'com.example.smart_task_manager_pro',
         'appium:appActivity': process.env.ANDROID_APP_ACTIVITY || '.MainActivity',
         'appium:autoGrantPermissions': true,
+        'appium:adbExecTimeout': 120000,
+        'appium:androidInstallTimeout': 120000,
+        'appium:uiautomator2ServerInstallTimeout': 120000,
+        'appium:uiautomator2ServerLaunchTimeout': 120000,
         'appium:newCommandTimeout': 180,
       },
     });

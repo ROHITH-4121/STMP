@@ -23,6 +23,7 @@ try { mocha = JSON.parse(result.stdout); } catch (error) {
   process.exit(result.status || 1);
 }
 
+const runnerFailure = process.env.APPIUM_RUNNER_FAILURE?.trim();
 const book = new ExcelJS.Workbook();
 book.creator = 'Smart Task Manager E2E'; book.created = new Date();
 const summary = book.addWorksheet('Summary');
@@ -31,8 +32,10 @@ summary.addRows([
   ['Generated at', new Date().toISOString()],
   ['Device', process.env.ANDROID_DEVICE_NAME || 'Android device'],
   ['Total', (mocha.stats?.passes ?? 0) + (mocha.stats?.failures ?? 0) + (mocha.stats?.pending ?? 0)], ['Passed', mocha.stats?.passes ?? 0],
-  ['Failed', mocha.stats?.failures ?? 0], ['Skipped / pending', mocha.stats?.pending ?? 0],
-  [], ['Interpretation', 'A missing device/APK or credentials causes dependent tests to be marked skipped, never passed.'],
+  ['Failed', mocha.stats?.failures ?? 0], ['Skipped / pending', runnerFailure ? 0 : (mocha.stats?.pending ?? 0)],
+  ['Blocked before test execution', runnerFailure ? (mocha.tests?.length ?? 0) : 0],
+  ...(runnerFailure ? [['Runner failure', runnerFailure]] : []),
+  [], ['Interpretation', 'A test is marked passed only when Mocha executed it and recorded a pass. Runner failures are reported as BLOCKED.'],
 ]);
 summary.getColumn(1).width = 52; summary.getColumn(2).width = 100;
 const cases = book.addWorksheet('Test Cases');
@@ -43,8 +46,8 @@ const failedByName = new Map((mocha.failures || []).map((f) => [f.fullTitle, f])
 const recordedNames = new Set();
 for (const t of mocha.tests || []) {
   const failure = failedByName.get(t.fullTitle);
-  const status = skippedNames.has(t.fullTitle) ? 'SKIPPED' : (failure ? 'FAILED' : (passedNames.has(t.fullTitle) ? 'PASSED' : 'UNKNOWN'));
-  cases.addRow({ test: t.fullTitle || t.title, result: status, duration: t.duration ?? '', details: failure?.err?.message || failure?.err?.stack || '' });
+  const status = runnerFailure ? 'BLOCKED' : (skippedNames.has(t.fullTitle) ? 'SKIPPED' : (failure ? 'FAILED' : (passedNames.has(t.fullTitle) ? 'PASSED' : 'UNKNOWN')));
+  cases.addRow({ test: t.fullTitle || t.title, result: status, duration: t.duration ?? '', details: runnerFailure || failure?.err?.message || failure?.err?.stack || '' });
   recordedNames.add(t.fullTitle);
 }
 for (const failure of mocha.failures || []) {
@@ -70,4 +73,4 @@ for (const sheet of book.worksheets) { sheet.getRow(1).font = { bold: true }; sh
 const output = path.join(reports, 'appium-android-e2e-report.xlsx');
 await book.xlsx.writeFile(output);
 console.log(`Excel report: ${output}`);
-process.exitCode = result.status || 0;
+process.exitCode = runnerFailure ? 1 : (result.status || 0);
