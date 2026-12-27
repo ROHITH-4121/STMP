@@ -14,8 +14,11 @@ async function textVisible(text, ms = timeout) {
   return element;
 }
 
-async function clickButton(text) {
-  const element = await driver.wait(until.elementLocated(By.xpath(
+async function clickButton(text, identifier) {
+  const semanticsButton = identifier
+    ? (await driver.findElements(By.css(`[flt-semantics-identifier="${identifier}"]`)))[0]
+    : null;
+  const element = semanticsButton || await driver.wait(until.elementLocated(By.xpath(
     `//*[@role='button' and normalize-space(.)=${JSON.stringify(text)}]`)), timeout);
   await driver.wait(until.elementIsVisible(element), timeout);
   await element.click();
@@ -79,15 +82,15 @@ describe('Smart Task Manager web application', function () {
   });
 
   it('shows required-field validation on empty login', async function () {
-    await clickButton('LOGIN');
+    await clickButton('LOGIN', 'login_submit');
     await textVisible('Enter your email');
     await textVisible('Password too short');
   });
 
   it('shows required-field validation on signup', async function () {
-    await clickButton('Sign Up');
+    await clickButton('Sign Up', 'login_signup');
     await textVisible('Create Account');
-    await clickButton('SIGN UP');
+    await clickButton('SIGN UP', 'signup_submit');
     await textVisible('Enter your name');
     await textVisible('Enter email');
     await textVisible('Password must be at least 8 characters');

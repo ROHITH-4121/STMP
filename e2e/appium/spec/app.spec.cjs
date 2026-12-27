@@ -123,12 +123,10 @@ describe('Smart Task Manager Android application', function () {
   it('launches the Android app and renders the login screen', async function () {
     await openLogin();
     await findText('Sign in to manage your productivity');
-  });
-
-  it('validates an empty login form', async function () {
-    await clickAccessible('login_submit', 'LOGIN');
-    await findText('Enter your email');
-    await findText('Password too short');
+    const size = await driver.getWindowSize();
+    assert.ok(size.width > 0 && size.height > 0, 'Android should report a usable viewport');
+    assert.equal(await driver.getCurrentPackage(), appPackage,
+      'The Smart Task Manager app should remain in the foreground');
   });
 
   it('opens signup and validates required fields', async function () {
@@ -138,6 +136,14 @@ describe('Smart Task Manager Android application', function () {
     await findText('Enter your name');
     await findText('Enter email');
     await findText('Password must be at least 8 characters');
+    await driver.back();
+    await findText('Sign in to manage your productivity');
+  });
+
+  it('validates an empty login form', async function () {
+    await clickAccessible('login_submit', 'LOGIN');
+    await findText('Enter your email');
+    await findText('Password too short');
   });
 
   const hasCredentials = Boolean(process.env.E2E_EMAIL && process.env.E2E_PASSWORD);
@@ -167,13 +173,4 @@ describe('Smart Task Manager Android application', function () {
     await driver.$(`android=new UiSelector().text("${title}")`).waitForExist({ timeout: 15000, reverse: true });
   });
 
-  it('checks device dimensions and displays the app within the screen', async function () {
-    const size = await driver.getWindowSize();
-    assert.ok(size.width > 0 && size.height > 0, 'Android should report a usable viewport');
-    assert.equal(
-      await driver.getCurrentPackage(),
-      appPackage,
-      'The Smart Task Manager app should remain in the foreground',
-    );
-  });
 });
