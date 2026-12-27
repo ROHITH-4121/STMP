@@ -28,7 +28,10 @@ class _SignupScreenState extends State<SignupScreen> {
 
   void _signup() async {
     if (_formKey.currentState!.validate()) {
-      setState(() { _isLoading = true; _errorMessage = null; });
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
       try {
         final success = await authProvider.signup(
@@ -45,8 +48,8 @@ class _SignupScreenState extends State<SignupScreen> {
             (route) => false,
           );
         } else {
-          setState(() =>
-            _errorMessage = 'Signup failed. This email may already be registered.');
+          setState(() => _errorMessage =
+              'Signup failed. This email may already be registered.');
         }
       } catch (e) {
         if (mounted) {
@@ -70,7 +73,8 @@ class _SignupScreenState extends State<SignupScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Icon(Icons.person_add_outlined, size: 80, color: Colors.blueAccent),
+              const Icon(Icons.person_add_outlined,
+                  size: 80, color: Colors.blueAccent),
               const SizedBox(height: 24),
               if (_errorMessage != null)
                 Container(
@@ -79,16 +83,19 @@ class _SignupScreenState extends State<SignupScreen> {
                   decoration: BoxDecoration(
                     color: Colors.red.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.red.withValues(alpha: 0.3)),
+                    border:
+                        Border.all(color: Colors.red.withValues(alpha: 0.3)),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.error_outline, color: Colors.red, size: 18),
+                      const Icon(Icons.error_outline,
+                          color: Colors.red, size: 18),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           _errorMessage!,
-                          style: const TextStyle(color: Colors.red, fontSize: 13),
+                          style:
+                              const TextStyle(color: Colors.red, fontSize: 13),
                         ),
                       ),
                     ],
@@ -127,16 +134,25 @@ class _SignupScreenState extends State<SignupScreen> {
                     : null,
               ),
               const SizedBox(height: 32),
-              ElevatedButton(
-                onPressed: _isLoading ? null : _signup,
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  backgroundColor: Colors.blueAccent,
-                  foregroundColor: Colors.white,
+              Semantics(
+                identifier: 'signup_submit',
+                button: true,
+                child: ElevatedButton(
+                  onPressed: _isLoading ? null : _signup,
+                  style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    backgroundColor: Colors.blueAccent,
+                    foregroundColor: Colors.white,
+                  ),
+                  child: _isLoading
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(
+                              color: Colors.white, strokeWidth: 2),
+                        )
+                      : const Text('SIGN UP'),
                 ),
-                child: _isLoading 
-                    ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2)) 
-                    : const Text('SIGN UP'),
               ),
             ],
           ),

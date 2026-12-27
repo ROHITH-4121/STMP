@@ -52,6 +52,18 @@ async function findText(text, ms = timeout) {
 
 async function clickText(text) { const el = await findText(text); await el.click(); }
 
+async function clickAccessible(identifier, fallbackText) {
+  const element = await driver.$(
+    `android=new UiSelector().resourceIdMatches(".*${identifier}")`,
+  );
+  try {
+    await element.waitForDisplayed({ timeout: 5000 });
+    await element.click();
+  } catch (_) {
+    await clickText(fallbackText);
+  }
+}
+
 async function openLogin() {
   const subtitle = 'Sign in to manage your productivity';
   // Restart the Android process before every test so navigation and scroll
@@ -114,9 +126,9 @@ describe('Smart Task Manager Android application', function () {
   });
 
   it('opens signup and validates required fields', async function () {
-    await clickText('Sign Up');
+    await clickAccessible('login_signup', 'Sign Up');
     await findText('SIGN UP');
-    await clickText('SIGN UP');
+    await clickAccessible('signup_submit', 'SIGN UP');
     await findText('Enter your name');
     await findText('Enter email');
     await findText('Password must be at least 8 characters');
@@ -125,7 +137,7 @@ describe('Smart Task Manager Android application', function () {
   });
 
   it('validates an empty login form', async function () {
-    await clickText('LOGIN');
+    await clickAccessible('login_submit', 'LOGIN');
     await findText('Enter your email');
     await findText('Password too short');
   });
