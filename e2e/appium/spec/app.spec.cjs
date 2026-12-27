@@ -22,13 +22,16 @@ async function findText(text, ms = timeout) {
     try {
       await scroller.waitForDisplayed({ timeout: Math.min(ms, 8000) });
     } catch (_) {
-      for (let attempt = 0; attempt < 4; attempt += 1) {
+      // The page may be left at either end after signup/login navigation.
+      // Try both directions so controls above the current scroll offset work
+      // just as reliably as controls below it.
+      for (let attempt = 0; attempt < 8; attempt += 1) {
         await driver.execute('mobile: scrollGesture', {
           left: 0,
           top: Math.floor(size.height * 0.2),
           width: size.width,
           height: Math.floor(size.height * 0.65),
-          direction: 'down',
+          direction: attempt % 2 === 0 ? 'up' : 'down',
           percent: 0.65,
         });
         if (await element.isDisplayed().catch(() => false)) break;
