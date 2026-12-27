@@ -70,4 +70,8 @@ for (const sheet of book.worksheets) { sheet.getRow(1).font = { bold: true }; sh
 const output = path.join(reports, 'selenium-e2e-report.xlsx');
 await book.xlsx.writeFile(output);
 console.log(`Excel report: ${output}`);
+for (const failure of mocha.failures || []) {
+  console.error(`SELENIUM TEST FAILED: ${failure.fullTitle || failure.title || 'Unknown test'}`);
+  console.error(failure.err?.stack || failure.err?.message || JSON.stringify(failure.err || {}));
+}
 process.exitCode = result.status || 0;

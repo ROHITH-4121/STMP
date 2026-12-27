@@ -125,6 +125,12 @@ describe('Smart Task Manager Android application', function () {
     await findText('Sign in to manage your productivity');
   });
 
+  it('validates an empty login form', async function () {
+    await clickAccessible('login_submit', 'LOGIN');
+    await findText('Enter your email');
+    await findText('Password too short');
+  });
+
   it('opens signup and validates required fields', async function () {
     await clickAccessible('login_signup', 'Sign Up');
     await findText('SIGN UP');
@@ -132,14 +138,6 @@ describe('Smart Task Manager Android application', function () {
     await findText('Enter your name');
     await findText('Enter email');
     await findText('Password must be at least 8 characters');
-    await driver.back();
-    await findText('Sign in to manage your productivity', 15000);
-  });
-
-  it('validates an empty login form', async function () {
-    await clickAccessible('login_submit', 'LOGIN');
-    await findText('Enter your email');
-    await findText('Password too short');
   });
 
   const hasCredentials = Boolean(process.env.E2E_EMAIL && process.env.E2E_PASSWORD);

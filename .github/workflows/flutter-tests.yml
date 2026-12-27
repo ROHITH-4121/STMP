@@ -34,6 +34,13 @@ jobs:
           cache: npm
           cache-dependency-path: e2e/selenium/package-lock.json
 
+      - name: Set up Chrome and matching ChromeDriver
+        id: setup-chrome
+        uses: browser-actions/setup-chrome@v2
+        with:
+          install-chromedriver: true
+          install-dependencies: true
+
       - name: Install Selenium test dependencies
         run: npm ci --prefix e2e/selenium
 
@@ -51,6 +58,8 @@ jobs:
         env:
           WEB_URL: http://127.0.0.1:8080
           E2E_HEADLESS: "true"
+          CHROME_BIN: ${{ steps.setup-chrome.outputs.chrome-path }}
+          CHROMEDRIVER: ${{ steps.setup-chrome.outputs.chromedriver-path }}
         run: node e2e/selenium/report.mjs
 
       - name: Generate the 300-case test catalog workbook
