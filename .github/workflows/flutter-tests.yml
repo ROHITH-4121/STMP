@@ -141,40 +141,7 @@ jobs:
           disable-linux-hw-accel: false
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
-          script: |
-            set -eu
-            : "${ANDROID_APP_PATH:?The APK build step did not export ANDROID_APP_PATH}"
-            export ANDROID_DEVICE_NAME="GitHub Android Emulator"
-            export APPIUM_SERVER_URL="http://127.0.0.1:4723"
-            test -s "$ANDROID_APP_PATH"
-            mkdir -p e2e/appium/reports
-            adb devices -l | tee e2e/appium/reports/android-devices.log
-            adb wait-for-device
-            attempt=1
-            while [ "$attempt" -le 120 ]; do
-              if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then break; fi
-              sleep 1
-              attempt=$((attempt + 1))
-            done
-            if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" != "1" ]; then
-              adb logcat -d -t 1000 > e2e/appium/reports/android-logcat.log || true
-              echo "Android emulator did not finish booting" >&2
-              exit 1
-            fi
-            ./e2e/appium/node_modules/.bin/appium --address 127.0.0.1 --port 4723 > e2e/appium/reports/appium-server.log 2>&1 &
-            echo $! > e2e/appium/reports/appium-server.pid
-            ready=false
-            attempt=1
-            while [ "$attempt" -le 90 ]; do
-              if curl --fail --silent http://127.0.0.1:4723/status > /dev/null; then ready=true; break; fi
-              sleep 1
-              attempt=$((attempt + 1))
-            done
-            if [ "$ready" != true ]; then
-              cat e2e/appium/reports/appium-server.log >&2 || true
-              exit 1
-            fi
-            node e2e/appium/report.mjs
+          script: bash "$GITHUB_WORKSPACE/.github/scripts/run-appium-tests.sh"
 
       - name: Create a blocked report when emulator boot fails
         if: always()
