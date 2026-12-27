@@ -12,6 +12,15 @@ if [[ ! -s "$ANDROID_APP_PATH" ]]; then
 fi
 
 mkdir -p e2e/appium/reports
+appium_pid=""
+cleanup() {
+  if [[ -n "$appium_pid" ]]; then
+    kill "$appium_pid" 2>/dev/null || true
+  fi
+  adb logcat -d -t 1500 > e2e/appium/reports/android-logcat.log 2>/dev/null || true
+}
+trap cleanup EXIT
+
 adb devices -l | tee e2e/appium/reports/android-devices.log
 adb wait-for-device
 
@@ -32,10 +41,6 @@ fi
 
 ./e2e/appium/node_modules/.bin/appium --address 127.0.0.1 --port 4723 > e2e/appium/reports/appium-server.log 2>&1 &
 appium_pid=$!
-cleanup() {
-  kill "$appium_pid" 2>/dev/null || true
-}
-trap cleanup EXIT
 
 ready=false
 for ((attempt = 1; attempt <= 90; attempt++)); do

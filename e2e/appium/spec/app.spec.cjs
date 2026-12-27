@@ -66,11 +66,6 @@ async function clickAccessible(identifier, fallbackText) {
 
 async function openLogin() {
   const subtitle = 'Sign in to manage your productivity';
-  // Restart the Android process before every test so navigation and scroll
-  // state from a previous screen (especially signup validation) cannot leak.
-  await driver.terminateApp(appPackage).catch(() => {});
-  await driver.activateApp(appPackage);
-
   const loginSubtitle = await driver.$(`android=new UiSelector().text("${subtitle}")`);
   if (await loginSubtitle.waitForDisplayed({ timeout: 20000 }).then(() => true).catch(() => false)) {
     return;
@@ -95,9 +90,9 @@ async function openLogin() {
 describe('Smart Task Manager Android application', function () {
   this.timeout(120000);
 
-  before(async function () {
+  async function createDriver() {
     if (!hasDeviceConfig) this.skip();
-    driver = await remote({
+    return remote({
       hostname: new URL(process.env.APPIUM_SERVER_URL || 'http://127.0.0.1:4723').hostname,
       port: Number(new URL(process.env.APPIUM_SERVER_URL || 'http://127.0.0.1:4723').port || 4723),
       path: new URL(process.env.APPIUM_SERVER_URL || 'http://127.0.0.1:4723').pathname || '/',
@@ -116,6 +111,16 @@ describe('Smart Task Manager Android application', function () {
         'appium:newCommandTimeout': 180,
       },
     });
+  }
+
+  beforeEach(async function () {
+    // Each test gets a fresh Appium session and app launch so validation,
+    // signup navigation, and scroll position cannot leak between tests.
+    if (driver) {
+      await driver.terminateApp(appPackage).catch(() => {});
+      await driver.deleteSession().catch(() => {});
+    }
+    driver = await createDriver.call(this);
   });
 
   after(async function () { if (driver) await driver.deleteSession(); });
@@ -130,17 +135,17 @@ describe('Smart Task Manager Android application', function () {
   });
 
   it('opens signup and validates required fields', async function () {
+    await openLogin();
     await clickAccessible('login_signup', 'Sign Up');
     await findText('SIGN UP');
     await clickAccessible('signup_submit', 'SIGN UP');
     await findText('Enter your name');
     await findText('Enter email');
     await findText('Password must be at least 8 characters');
-    await driver.back();
-    await findText('Sign in to manage your productivity');
   });
 
   it('validates an empty login form', async function () {
+    await openLogin();
     await clickAccessible('login_submit', 'LOGIN');
     await findText('Enter your email');
     await findText('Password too short');
