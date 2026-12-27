@@ -10,7 +10,17 @@ const timeout = 20000;
 
 async function findText(text, ms = timeout) {
   const escaped = text.replaceAll('\\', '\\\\').replaceAll('"', '\\"');
-  const element = await driver.$(`android=new UiSelector().text("${escaped}")`);
+  // Flutter exposes most Text widgets through Android accessibility
+  // descriptions, not UiSelector.text(). Prefer a description match, then
+  // fall back to native text for platform controls and older screens.
+  const descriptionElement = await driver.$(
+    `android=new UiSelector().descriptionContains("${escaped}")`,
+  );
+  const textElement = await driver.$(`android=new UiSelector().text("${escaped}")`);
+  const usesDescription = await descriptionElement.isExisting().catch(() => false);
+  const element = usesDescription
+    ? descriptionElement
+    : textElement;
   // Flutter's auth page is a SingleChildScrollView. Validation messages can
   // push the bottom controls outside the viewport, where UiAutomator reports
   // them as present but not displayed. Scroll the native view to the target.
@@ -19,7 +29,7 @@ async function findText(text, ms = timeout) {
   } catch (_) {
     const size = await driver.getWindowSize();
     const scroller = await driver.$(
-      `android=new UiScrollable(new UiSelector().scrollable(true)).scrollIntoView(new UiSelector().text("${escaped}"))`,
+      `android=new UiScrollable(new UiSelector().scrollable(true)).scrollIntoView(new UiSelector().${usesDescription ? 'descriptionContains' : 'text'}("${escaped}"))`,
     );
     try {
       await scroller.waitForDisplayed({ timeout: Math.min(ms, 8000) });
@@ -71,9 +81,11 @@ async function openLogin() {
   // Start the activity explicitly because a fresh Appium session may attach
   // before Android has brought the Flutter activity to the foreground.
   await driver.activateApp(appPackage).catch(() => {});
-  const loginSubtitle = await driver.$(`android=new UiSelector().text("${subtitle}")`);
-  const skip = await driver.$('android=new UiSelector().text("SKIP")');
-  const start = await driver.$('android=new UiSelector().text("GET STARTED")');
+  const loginSubtitle = await driver.$(
+    `android=new UiSelector().descriptionContains("${subtitle}")`,
+  );
+  const skip = await driver.$('~SKIP');
+  const start = await driver.$('~GET STARTED');
   const waitForVisible = async (element, timeoutMs) => {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
