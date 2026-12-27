@@ -66,25 +66,33 @@ async function clickAccessible(identifier, fallbackText) {
 
 async function openLogin() {
   const subtitle = 'Sign in to manage your productivity';
+  // Start the activity explicitly because a fresh Appium session may attach
+  // before Android has brought the Flutter activity to the foreground.
+  await driver.activateApp(appPackage).catch(() => {});
   const loginSubtitle = await driver.$(`android=new UiSelector().text("${subtitle}")`);
-  if (await loginSubtitle.waitForDisplayed({ timeout: 20000 }).then(() => true).catch(() => false)) {
-    return;
-  }
-
-  // New installs show onboarding. Skip jumps to its final page; GET STARTED
-  // then opens the login screen.
   const skip = await driver.$('android=new UiSelector().text("SKIP")');
-  if (await skip.waitForDisplayed({ timeout: 20000 }).then(() => true).catch(() => false)) {
+  const start = await driver.$('android=new UiSelector().text("GET STARTED")');
+  const waitForVisible = async (element, timeoutMs) => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (await element.isDisplayed().catch(() => false)) return true;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    return false;
+  };
+
+  if (await waitForVisible(loginSubtitle, 12000)) return;
+
+  // On a fresh install, wait for onboarding controls as the splash screen
+  // completes, then move through onboarding directly to login.
+  if (await waitForVisible(skip, 20000)) {
     await skip.click();
   }
-  const start = await driver.$('android=new UiSelector().text("GET STARTED")');
-  if (await start.waitForDisplayed({ timeout: 15000 }).then(() => true).catch(() => false)) {
+  if (await waitForVisible(start, 15000)) {
     await start.click();
   }
 
-  // Give the splash/onboarding route time to settle, then fail with the
-  // expected screen instead of silently continuing from an unrelated page.
-    await findText(subtitle, 30000);
+  await loginSubtitle.waitForDisplayed({ timeout: 30000 });
 }
 
 describe('Smart Task Manager Android application', function () {
@@ -103,6 +111,9 @@ describe('Smart Task Manager Android application', function () {
         'appium:app': process.env.ANDROID_APP_PATH,
         'appium:appPackage': appPackage,
         'appium:appActivity': process.env.ANDROID_APP_ACTIVITY || '.MainActivity',
+        'appium:appWaitActivity': '*',
+        'appium:appWaitDuration': 60000,
+        'appium:forceAppLaunch': true,
         'appium:autoGrantPermissions': true,
         'appium:adbExecTimeout': 120000,
         'appium:androidInstallTimeout': 120000,
